@@ -1,31 +1,39 @@
 // GENERATED from bot/src/reminders.js by bot/scripts/build-edge.mjs — edit the source file, then run `npm run build:edge` in bot/.
 // Background work, run once a minute (Supabase cron → Edge Function, or a timer in the Node runner):
-//  - message users whose words are due for review
+//  - the daily reminder, at each user's chosen local time
 //  - look up article, transcription and pronunciation for words added in bulk
 import { InlineKeyboard, GrammyError } from 'grammy';
 import { t, LANGS } from './i18n.js';
 import { langOf, mapLimit } from './translate.js';
 import { withArticle } from './dictionary.js';
+import { formatClock } from './time.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * One reminder pass. Returns { sent, failed }.
- * gapMin  – minimum minutes between two reminders to the same user
- * idleMin – don't remind users who used the bot in the last N minutes (they're studying already)
- * test    – only synthetic test users (negative ids); real users otherwise
+ * One reminder pass. Each user gets at most one reminder a day, at their reminder time (remind_minute,
+ * local), if words are due for review or – when they haven't studied yet today – new words are waiting.
+ * Returns { sent, failed }.
+ * idleMin   – someone who used the bot in the last N minutes is studying already: wait until they stop
+ * windowMin – how long after the reminder time it may still be sent (e.g. after such a wait)
+ * test      – only synthetic test users (negative ids); real users otherwise
  */
-export async function sendReminders(api, db, { now = Date.now(), gapMin = 180, idleMin = 20, limit = 150, test = false, pauseMs = 40 } = {}) {
-  const rows = await db.claimReminders(now, gapMin, idleMin, limit, test);
+export async function sendReminders(
+  api,
+  db,
+  { now = Date.now(), idleMin = 20, windowMin = 180, limit = 150, test = false, pauseMs = 40 } = {},
+) {
+  const rows = await db.claimReminders(now, idleMin, windowMin, limit, test);
   let sent = 0;
   let failed = 0;
   for (const r of rows) {
     const lang = LANGS.includes(r.lang) ? r.lang : 'ru';
-    const n = Number(r.due_count);
+    const due = Number(r.due_count);
+    const fresh = Number(r.new_count);
     try {
-      await api.sendMessage(r.user_id, t(lang, 'reminder', n), {
+      await api.sendMessage(r.user_id, t(lang, 'reminder', due, fresh, formatClock(Number(r.remind_minute))), {
         parse_mode: 'HTML',
-        reply_markup: new InlineKeyboard().text(t(lang, 'btn_start_review'), 'review'),
+        reply_markup: new InlineKeyboard().text(t(lang, due ? 'btn_start_review' : 'btn_start_learning'), 'review'),
       });
       sent++;
     } catch (e) {
@@ -70,13 +78,13 @@ export async function enrichCards(db, dictionary, { limit = 25 } = {}) {
 }
 
 /** Node runner helper: runs both jobs on a timer. Returns a stop function. */
-export function startBackgroundLoop(api, db, { everySec = 60, gapMin, idleMin, dictionary } = {}) {
+export function startBackgroundLoop(api, db, { everySec = 60, idleMin, dictionary } = {}) {
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      const r = await sendReminders(api, db, { now: Date.now(), gapMin, idleMin });
+      const r = await sendReminders(api, db, { now: Date.now(), idleMin });
       if (r.sent) console.log(`Sent ${r.sent} reminder(s)`);
       await enrichCards(db, dictionary);
     } catch (e) {

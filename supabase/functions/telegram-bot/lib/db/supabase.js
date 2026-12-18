@@ -202,14 +202,20 @@ export function createSupabaseDb(url, serviceKey) {
     },
 
     /**
-     * Atomically picks users who should get a reminder now and marks them as notified.
+     * Atomically picks users whose daily reminder is due now and marks them as notified.
      * `test` selects only the synthetic test users (negative ids) instead of real ones.
      */
-    async claimReminders(now, gapMin, idleMin, limit, test = false) {
+    async claimReminders(now, idleMin, windowMin, limit, test = false) {
       const rows = check(
-        await sb.rpc('claim_reminders', { p_now: iso(now), p_gap_min: gapMin, p_idle_min: idleMin, p_limit: limit, p_test: test }),
+        await sb.rpc('claim_daily_reminders', { p_now: iso(now), p_idle_min: idleMin, p_window_min: windowMin, p_limit: limit, p_test: test }),
       );
-      return (rows ?? []).map((r) => ({ ...r, due_count: Number(r.due_count), prev_notified_at: ms(r.prev_notified_at) }));
+      return (rows ?? []).map((r) => ({
+        ...r,
+        due_count: Number(r.due_count),
+        new_count: Number(r.new_count),
+        remind_minute: Number(r.remind_minute),
+        prev_notified_at: ms(r.prev_notified_at),
+      }));
     },
 
     async cardsToEnrich(limit) {

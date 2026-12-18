@@ -2,15 +2,15 @@
 // Used by the tests, and handy for trying the bot locally without a database (DB=memory).
 import { randomUUID } from 'node:crypto';
 import { DAY, MINUTE } from '../../../js/srs.js';
+import { startOfLocalDay, DEFAULT_REMIND_MINUTE } from '../time.js';
 
 const USER_DEFAULTS = {
   mode: 'flip',
   direction: 'forward',
   new_per_day: 20,
   remind: true,
+  remind_minute: DEFAULT_REMIND_MINUTE,
   tz_offset_min: 300,
-  quiet_start: 23,
-  quiet_end: 8,
   lang: 'ru',
   learn: 'de',
   auto_translate: true,
@@ -20,8 +20,6 @@ const USER_DEFAULTS = {
 };
 
 const localDate = (t, off) => new Date(t + off * MINUTE).toISOString().slice(0, 10);
-const localHour = (t, off) => new Date(t + off * MINUTE).getUTCHours();
-const isQuiet = (h, s, e) => s !== e && (s < e ? h >= s && h < e : h >= s || h < e);
 
 export function createMemoryDb() {
   const users = new Map();
@@ -195,21 +193,23 @@ export function createMemoryDb() {
         forecast,
       };
     },
-    async claimReminders(now, gapMin, idleMin, limit, test = false) {
+    /** Same rules as public.claim_daily_reminders(). */
+    async claimReminders(now, idleMin, windowMin, limit, test = false) {
       const out = [];
       for (const u of users.values()) {
         if (out.length >= limit) break;
         if (!u.remind || (test ? u.id >= 0 : u.id <= 0)) continue;
-        if (u.last_notified_at != null) {
-          // Same rule as public.reminder_gap_passed(): ignored reminders back off to 4× the gap.
-          const ignored = !(u.last_active_at > u.last_notified_at);
-          if (u.last_notified_at >= now - gapMin * MINUTE * (ignored ? 4 : 1)) continue;
-        }
         if (u.last_active_at != null && u.last_active_at >= now - idleMin * MINUTE) continue;
-        if (isQuiet(localHour(now, u.tz_offset_min), u.quiet_start, u.quiet_end)) continue;
-        const n = cards.filter((c) => c.user_id === u.id && c.reps > 0 && c.due <= now).length;
-        if (!n) continue;
-        out.push({ user_id: u.id, due_count: n, lang: u.lang, prev_notified_at: u.last_notified_at });
+        const dayStart = startOfLocalDay(now, u.tz_offset_min);
+        const mark = dayStart + u.remind_minute * MINUTE; // today's reminder time
+        if (now < mark || now >= mark + windowMin * MINUTE) continue;
+        if (u.last_notified_at != null && u.last_notified_at >= mark) continue; // already reminded today
+        const mine = cards.filter((c) => c.user_id === u.id);
+        const due = mine.filter((c) => c.reps > 0 && c.due <= now).length;
+        const studiedToday = log.some((l) => l.user_id === u.id && l.reviewed_at >= dayStart);
+        const fresh = studiedToday ? 0 : Math.min(mine.filter((c) => c.reps === 0).length, Math.max(0, u.new_per_day));
+        if (!due && !fresh) continue;
+        out.push({ user_id: u.id, due_count: due, new_count: fresh, lang: u.lang, prev_notified_at: u.last_notified_at, remind_minute: u.remind_minute });
         u.last_notified_at = now;
       }
       return out;

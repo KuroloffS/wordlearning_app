@@ -65,8 +65,8 @@ tests/srs.test.js   scheduler tests (node --test)
 
 The `bot/` folder has the Telegram version, a **German ↔ Russian** trainer that is **live on Supabase**:
 - an Edge Function with a webhook;
-- a scheduled job that sends reminders when words are due;
+- a scheduled job that sends one reminder a day, at the time each user chooses;
 - a Russian or German interface, and you learn either German or Russian;
-- for every new word, the translation, the article (der/die/das), the IPA and a native recording, all looked up automatically from German Wiktionary and Wikimedia Commons.
+- for every new word, the translation, the article (der/die/das), the IPA and a native recording, all looked up automatically. The sources are the German and Russian Wiktionary and Wikimedia Commons. Plurals and other inflected forms are saved in their dictionary form.
 
 See [bot/README.md](bot/README.md).

@@ -17,9 +17,9 @@ import { createSupabaseDb } from './lib/db/supabase.js';
 import { enrichCards, sendReminders } from './lib/reminders.js';
 import { ensureWebhook } from './lib/setup.js';
 import { createTranslator } from './lib/translate.js';
-import { createAudioFetcher, createDictionary } from './lib/dictionary.js';
+import { createAudioFetcher, createDictionary, createRussianMeanings } from './lib/dictionary.js';
 
-const VERSION = '2026-11-04.5';
+const VERSION = '2026-12-18.1';
 const FUNCTION_NAME = 'telegram-bot';
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const WEBHOOK_URL = Deno.env.get('WEBHOOK_URL') ?? `${SUPABASE_URL}/functions/v1/${FUNCTION_NAME}`;
@@ -28,7 +28,6 @@ function numberEnv(name: string, fallback: number): number {
   const v = Number(Deno.env.get(name));
   return Number.isFinite(v) && v > 0 ? v : fallback;
 }
-const GAP_MIN = numberEnv('REMINDER_GAP_MINUTES', 180);
 const IDLE_MIN = numberEnv('REMINDER_IDLE_MINUTES', 20);
 
 /** New-style secret key (sb_secret_…) if the project has one, otherwise the legacy service_role key. */
@@ -46,6 +45,7 @@ function serviceKey(): string {
 const db = createSupabaseDb(SUPABASE_URL, serviceKey());
 const translator = createTranslator({ email: Deno.env.get('MYMEMORY_EMAIL') });
 const dictionary = createDictionary();
+const meanings = createRussianMeanings();
 const fetchAudio = createAudioFetcher();
 
 async function sha256Hex(text: string): Promise<string> {
@@ -73,7 +73,7 @@ async function getLive(): Promise<Live | null> {
   if (live?.token === token) return live;
   const secret = await sha256Hex(`webhook:${token}`);
   const tokenId = (await sha256Hex(`id:${token}`)).slice(0, 16);
-  const bot = createBot(token, db, { translator, dictionary, fetchAudio });
+  const bot = createBot(token, db, { translator, dictionary, meanings, fetchAudio });
   const handle = webhookCallback(bot, 'std/http', { secretToken: secret, timeoutMilliseconds: 50_000 }) as any;
   live = { token, bot, handle, secret, tokenId };
   return live;
@@ -107,7 +107,7 @@ async function tick() {
       console.error('Webhook setup failed:', e);
     }
     try {
-      out.reminders = await sendReminders(l.bot.api, db, { now: Date.now(), gapMin: GAP_MIN, idleMin: IDLE_MIN });
+      out.reminders = await sendReminders(l.bot.api, db, { now: Date.now(), idleMin: IDLE_MIN });
     } catch (e) {
       out.ok = false;
       out.reminders_error = errorText(e);
@@ -159,6 +159,7 @@ async function simulate(body: any) {
   const bot = createBot('0:SIMULATION', db, {
     translator,
     dictionary,
+    meanings,
     fetchAudio,
     botInfo: TEST_BOT_INFO,
     onError: (err: any) => errors.push(String(err?.error?.stack ?? err?.error ?? err)),
@@ -180,7 +181,7 @@ async function simulate(body: any) {
   }) as any);
   for (const u of updates) await bot.handleUpdate(u);
   const reminders = body?.reminders
-    ? await sendReminders(bot.api, db, { now: Date.now(), gapMin: Number(body.gapMin ?? 0), idleMin: Number(body.idleMin ?? 0), test: true, pauseMs: 0 })
+    ? await sendReminders(bot.api, db, { now: Date.now(), idleMin: Number(body.idleMin ?? 0), test: true, pauseMs: 0 })
     : null;
   const enrich = body?.enrich ? await enrichCards(db, dictionary, { limit: 25 }) : null;
   return { ok: errors.length === 0, calls, errors, reminders, enrich };

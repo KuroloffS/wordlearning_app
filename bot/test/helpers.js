@@ -42,6 +42,11 @@ const DICT = {
     haus: entry('de', 'Haus', 'das', '[haʊ̯s]', AUDIO.haus, ['дом']),
     katze: entry('de', 'Katze', 'die', '[ˈkat͡sə]', AUDIO.katze, ['кошка']),
     lernen: entry('de', 'lernen', '', '[ˈlɛʁnən]', '', ['учить']),
+    // a plural: no translation of its own, only a pointer to the dictionary form
+    schmetterlinge: { ...entry('de', 'Schmetterlinge', '', '[ˈʃmɛtɐˌlɪŋə]', '', []), pos: 'Deklinierte Form', inflected: true, baseForm: 'Schmetterling' },
+    schmetterling: entry('de', 'Schmetterling', 'der', '[ˈʃmɛtɐlɪŋ]', '', ['бабочка', 'мотылёк']),
+    // in the German Wiktionary, but without a Russian translation
+    bildband: entry('de', 'Bildband', 'der', '[ˈbɪltˌbant]', '', []),
   },
   ru: {
     'дом': entry('ru', 'дом', '', '[dom]', AUDIO.dom, ['Haus', 'Gebäude']),
@@ -58,7 +63,22 @@ export function fakeDictionary(calls = []) {
   };
 }
 
-const TRANSLATIONS = { 'fahrrad|ru': 'велосипед', 'велосипед|de': 'Fahrrad' };
+/** Fake Russian Wiktionary: Russian meanings of German words. */
+export function fakeMeanings(calls = []) {
+  const MEANINGS = { Bildband: ['фотоальбом'] };
+  return async (lemma) => {
+    calls.push(lemma);
+    return MEANINGS[lemma] ?? [];
+  };
+}
+
+const TRANSLATIONS = {
+  'fahrrad|ru': 'велосипед',
+  'велосипед|de': 'Fahrrad',
+  'sich halten|ru': 'держаться',
+  'halten sich|ru': 'соблюдают ли они', // what a machine translator makes of the word order of a sentence
+  'vorgesmack|ru': 'предварительный вкус',
+};
 
 export function fakeTranslator(calls = []) {
   return async (text, to, from) => {
@@ -68,11 +88,12 @@ export function fakeTranslator(calls = []) {
   };
 }
 
-export function harness({ start = Date.UTC(2026, 0, 5, 9, 0), user = USERS.ru, failMethods = [], translator, dictionary } = {}) {
+export function harness({ start = Date.UTC(2026, 0, 5, 9, 0), user = USERS.ru, failMethods = [], translator, dictionary, meanings } = {}) {
   const clock = { now: start };
   const db = createMemoryDb();
   const translatorCalls = [];
   const dictionaryCalls = [];
+  const meaningCalls = [];
   const audioDownloads = [];
   const bot = createBot('TEST:TOKEN', db, {
     clock: () => clock.now,
@@ -80,6 +101,7 @@ export function harness({ start = Date.UTC(2026, 0, 5, 9, 0), user = USERS.ru, f
     random: () => 0.9,
     translator: translator === undefined ? fakeTranslator(translatorCalls) : translator,
     dictionary: dictionary === undefined ? fakeDictionary(dictionaryCalls) : dictionary,
+    meanings: meanings === undefined ? fakeMeanings(meaningCalls) : meanings,
     fetchAudio: async (url) => {
       audioDownloads.push(url);
       return new Uint8Array([73, 68, 51]); // "ID3"
@@ -123,5 +145,24 @@ export function harness({ start = Date.UTC(2026, 0, 5, 9, 0), user = USERS.ru, f
   };
   const cardByWord = (w) => db._state.cards.find((c) => c.word === w);
   const userState = (u = from) => db._state.users.get(u.id);
-  return { bot, db, calls, send, press, last, all, buttons, labels, keyboard, clock, setUser, cardByWord, userState, translatorCalls, dictionaryCalls, audioDownloads };
+  return {
+    bot,
+    db,
+    calls,
+    send,
+    press,
+    last,
+    all,
+    buttons,
+    labels,
+    keyboard,
+    clock,
+    setUser,
+    cardByWord,
+    userState,
+    translatorCalls,
+    dictionaryCalls,
+    meaningCalls,
+    audioDownloads,
+  };
 }

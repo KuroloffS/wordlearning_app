@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEntry, languageSection, createDictionary, createAudioFetcher, withArticle, USER_AGENT } from '../src/dictionary.js';
+import {
+  parseEntry,
+  languageSection,
+  createDictionary,
+  createAudioFetcher,
+  withArticle,
+  parseRussianMeaning,
+  createRussianMeanings,
+  USER_AGENT,
+} from '../src/dictionary.js';
 
 // Trimmed copies of real de.wiktionary pages.
 const HAUS = `== Haus ({{Sprache|Deutsch}}) ==
@@ -68,6 +77,87 @@ test('parses Russian entries: German words of the first meaning, IPA, audio', ()
   assert.equal(e.ipa, '[dom]');
   assert.equal(e.audioFile, 'Ru-дом.ogg');
   assert.deepEqual(parseEntry('велосипед', VELOSIPED, 'ru').translations, ['Fahrrad']);
+});
+
+// Trimmed copies of real pages: a plural on de.wiktionary, German words on ru.wiktionary.
+const SCHMETTERLINGE = `== Schmetterlinge ({{Sprache|Deutsch}}) ==
+=== {{Wortart|Deklinierte Form|Deutsch}} ===
+{{Aussprache}}
+:{{IPA}} {{Lautschrift|ˈʃmɛtɐˌlɪŋə}}
+:{{Hörbeispiele}} {{Audio|De-Schmetterlinge.ogg}}
+{{Grammatische Merkmale}}
+*Nominativ Plural des Substantivs '''[[Schmetterling]]'''
+{{Grundformverweis Dekl|Schmetterling}}`;
+
+const ANGEREICHERT = `== angereichert ({{Sprache|Deutsch}}) ==
+=== {{Wortart|Adjektiv|Deutsch}} ===
+:{{IPA}} {{Lautschrift|ˈanɡəˌʁaɪ̯çɐt}}
+=== {{Wortart|Partizip II|Deutsch}} ===
+{{Grundformverweis Konj|anreichern}}`;
+
+const RU_BILDBAND = `= {{-de-}} =
+{{Омонимы|de|2}}
+== {{з|I}} ==
+=== Морфологические и синтаксические свойства ===
+{{сущ de m|Bildband|слоги={{по-слогам|Bildband}}}}
+=== Семантические свойства ===
+==== Значение ====
+# [[фотоальбом]] (изданный в виде книги) {{пример||перевод=}}
+==== Синонимы ====
+#
+== {{з|II}} ==
+==== Значение ====
+# [[диафильм]] {{пример||перевод=}}`;
+
+const RU_HALTEN = `= {{-de-}} =
+==== Значение ====
+# [[держать]] {{семантика|синонимы=festhalten|антонимы=lassen, fallen lassen}} {{пример|ein Heft in der Hand halten|перевод=держать тетрадь в руке}}
+# [[соблюдать]], [[исполнять]] {{пример|Diät halten|перевод=соблюдать диету}}`;
+
+const RU_WIRTSCHAFTLICH = `= {{-en-}} =
+==== Значение ====
+# [[something]]
+= {{-de-}} =
+==== Значение ====
+#
+# {{помета.|de}} [[экономический]], [[хозяйственный]], [[экономический|экономичный]] {{пример||перевод=}}
+# [[рентабельный]]`;
+
+test('inflected forms point to their dictionary form', () => {
+  const e = parseEntry('Schmetterlinge', SCHMETTERLINGE, 'de');
+  assert.equal(e.inflected, true);
+  assert.equal(e.baseForm, 'Schmetterling');
+  assert.deepEqual(e.translations, []);
+  assert.equal(e.ipa, '[ˈʃmɛtɐˌlɪŋə]');
+  // A participle used as an adjective keeps its own entry.
+  assert.equal(parseEntry('angereichert', ANGEREICHERT, 'de').baseForm, '');
+  assert.equal(parseEntry('Haus', HAUS, 'de').baseForm, '');
+});
+
+test('Russian meaning of a German word from ru.wiktionary', async () => {
+  assert.deepEqual(parseRussianMeaning(RU_BILDBAND), ['фотоальбом']); // first homonym, comment in brackets dropped
+  assert.deepEqual(parseRussianMeaning(RU_HALTEN), ['держать']); // templates and examples dropped
+  assert.deepEqual(parseRussianMeaning(RU_WIRTSCHAFTLICH), ['экономический', 'хозяйственный', 'экономичный']); // German section only
+  assert.deepEqual(parseRussianMeaning('= {{-ru-}} =\n==== Значение ====\n# [[дом]]'), []);
+  assert.deepEqual(parseRussianMeaning('= {{-de-}} =\n==== Значение ====\n# то же, что [[Haus]]'), []);
+  assert.deepEqual(parseRussianMeaning(''), []);
+
+  const requests = [];
+  const meanings = createRussianMeanings({
+    fetch: async (url, init) => {
+      requests.push({ url, ua: init.headers['User-Agent'] });
+      const title = new URL(url).searchParams.get('titles');
+      if (title === 'Busy') return { ok: false, status: 429, json: async () => ({}) };
+      const page = title === 'Bildband' ? { title, revisions: [{ slots: { main: { content: RU_BILDBAND } } }] } : { title, missing: true };
+      return { ok: true, status: 200, json: async () => ({ query: { pages: [page] } }) };
+    },
+  });
+  assert.deepEqual(await meanings('Bildband'), ['фотоальбом']);
+  assert.equal(new URL(requests[0].url).hostname, 'ru.wiktionary.org');
+  assert.equal(requests[0].ua, USER_AGENT);
+  assert.deepEqual(await meanings('Quatschwort'), []);
+  assert.deepEqual(await meanings('a|b'), []);
+  await assert.rejects(meanings('Busy'), /HTTP 429/);
 });
 
 test('withArticle', () => {

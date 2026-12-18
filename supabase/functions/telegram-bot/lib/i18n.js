@@ -100,7 +100,7 @@ const S = {
 3️⃣ Каждое слово возвращается через растущие интервалы:
 ${intervalsLine('ru')}
 
-🔔 Я напомню, когда пора повторять.
+🔔 Каждый день в выбранное время я напомню, что пора заниматься (/remind).
 
 /list – мои слова · /find – поиск и правка · /stats – прогресс · /settings – настройки · /export – экспорт
 
@@ -122,7 +122,7 @@ Oder mit eigener Übersetzung, eins pro Zeile:
 3️⃣ Jedes Wort kommt nach immer längeren Abständen zurück:
 ${intervalsLine('de')}
 
-🔔 Ich erinnere dich, wenn es Zeit zum Wiederholen ist.
+🔔 Ich erinnere dich jeden Tag zur gewählten Uhrzeit ans Lernen (/remind).
 
 /list – meine Wörter · /find – suchen &amp; bearbeiten · /stats – Fortschritt · /settings – Einstellungen · /export – Export
 
@@ -192,6 +192,14 @@ Du kannst bis zu ${max} Zeilen auf einmal senden, z. B. zwei Spalten aus Excel.`
   auto_note_many: {
     ru: '<i>Найдено автоматически — исправить можно через /find слово.</i>',
     de: '<i>Automatisch gefunden – korrigieren kannst du mit /find Wort.</i>',
+  },
+  form_note: {
+    ru: (pairs) => `📝 Записал в словарной форме: ${pairs}`,
+    de: (pairs) => `📝 In der Grundform gespeichert: ${pairs}`,
+  },
+  unknown_note: {
+    ru: (words) => `⚠️ Нет в словаре, перевод машинный — проверьте написание: ${words}`,
+    de: (words) => `⚠️ Nicht im Wörterbuch, maschinell übersetzt – prüf die Schreibweise: ${words}`,
   },
   not_translated: {
     ru: (list) => `Не удалось перевести: ${list}.\nОтправьте их в виде <code>слово - перевод</code>.`,
@@ -360,12 +368,12 @@ ${s.bars}`,
 🎴 Режим: <b>${o.mode}</b>
 🔀 Направление: <b>${o.dir}</b>
 🆕 Новых слов в день: <b>${o.perDay}</b>
-🔔 Напоминания: <b>${o.remind}</b>
-🌙 Тихие часы (без напоминаний): <b>${o.quiet}</b>
+🔔 Напоминание: <b>${o.remind}</b>
 🌍 Часовой пояс: <b>${o.tz}</b> (у вас сейчас ${o.time})
 🔤 Автоперевод: <b>${o.translate}</b>
 🌐 Язык интерфейса: <b>${o.lang}</b>
 
+Точное время напоминания: <code>/remind 19:30</code>
 Точный часовой пояс: <code>/timezone +5:30</code>`,
     de: (o) => `⚙️ <b>Einstellungen</b>
 
@@ -373,12 +381,12 @@ ${s.bars}`,
 🎴 Modus: <b>${o.mode}</b>
 🔀 Richtung: <b>${o.dir}</b>
 🆕 Neue Wörter pro Tag: <b>${o.perDay}</b>
-🔔 Erinnerungen: <b>${o.remind}</b>
-🌙 Ruhezeit (keine Erinnerungen): <b>${o.quiet}</b>
+🔔 Erinnerung: <b>${o.remind}</b>
 🌍 Zeitzone: <b>${o.tz}</b> (deine Uhrzeit: ${o.time})
 🔤 Automatische Übersetzung: <b>${o.translate}</b>
 🌐 Sprache der Oberfläche: <b>${o.lang}</b>
 
+Genaue Erinnerungszeit: <code>/remind 19:30</code>
 Genaue Zeitzone: <code>/timezone +5:30</code>`,
   },
   learn_de: { ru: '🇩🇪 немецкий', de: '🇩🇪 Deutsch' },
@@ -396,7 +404,19 @@ Genaue Zeitzone: <code>/timezone +5:30</code>`,
   btn_reminders_off: { ru: '🔕 Напоминания: выкл', de: '🔕 Erinnerungen: aus' },
   btn_translate_on: { ru: '🔤 Автоперевод: вкл', de: '🔤 Übersetzung: an' },
   btn_translate_off: { ru: '🔤 Автоперевод: выкл', de: '🔤 Übersetzung: aus' },
-  btn_quiet: { ru: (q) => `🌙 Тишина: ${q}`, de: (q) => `🌙 Ruhe: ${q}` },
+  remind_daily: { ru: (time) => `каждый день в ${time}`, de: (time) => `täglich um ${time}` },
+  remind_usage: {
+    ru: (cur) => `🔔 Напоминание: <b>${cur}</b>\n\nВыбрать время (с 04:00 до 23:59): <code>/remind 19:30</code>\nВыключить: <code>/remind off</code>`,
+    de: (cur) => `🔔 Erinnerung: <b>${cur}</b>\n\nUhrzeit wählen (04:00 bis 23:59): <code>/remind 19:30</code>\nAusschalten: <code>/remind off</code>`,
+  },
+  remind_set: {
+    ru: (time) => `🔔 Готово! Буду напоминать каждый день в <b>${time}</b>.`,
+    de: (time) => `🔔 Fertig! Ich erinnere dich jeden Tag um <b>${time}</b>.`,
+  },
+  remind_off: {
+    ru: '🔕 Напоминания выключены. Включить: <code>/remind 9:00</code>',
+    de: '🔕 Erinnerungen sind aus. Einschalten: <code>/remind 9:00</code>',
+  },
   btn_wipe: { ru: '🗑 Удалить все мои слова', de: '🗑 Alle meine Wörter löschen' },
   choose_lang: { ru: 'Выберите язык интерфейса:', de: 'Wähle die Sprache der Oberfläche:' },
   lang_set: { ru: 'Язык: Русский 🇷🇺', de: 'Sprache: Deutsch 🇩🇪' },
@@ -423,11 +443,21 @@ Genaue Zeitzone: <code>/timezone +5:30</code>`,
   export_caption: { ru: (n) => `📦 ${count('ru', 'word', n)}`, de: (n) => `📦 ${count('de', 'word', n)}` },
 
   // ---------- reminders ----------
+  // Sent once a day at the user's reminder time: words due for review and new words waiting.
   reminder: {
-    ru: (n) => `🔔 Пора повторить! Слов на повторение: <b>${n}</b>.\n\nПовторите ${n === 1 ? 'его' : 'их'} сейчас, пока не забыли 🧠`,
-    de: (n) => {
-      const it = n === 1 ? 'es' : 'sie';
-      return `🔔 Zeit zum Wiederholen! <b>${n}</b> ${n === 1 ? 'Wort wartet' : 'Wörter warten'} auf dich.\n\nWiederhole ${it} jetzt, bevor du ${it} vergisst 🧠`;
+    ru: (due, fresh, time) => {
+      const lines = ['🔔 <b>Время учить слова!</b>', ''];
+      if (due) lines.push(`🔁 Повторить: <b>${count('ru', 'word', due)}</b>`);
+      if (fresh) lines.push(`🆕 Новых: <b>${count('ru', 'word', fresh)}</b>`);
+      lines.push('', `<i>Напоминаю каждый день в ${time} · изменить: /remind</i>`);
+      return lines.join('\n');
+    },
+    de: (due, fresh, time) => {
+      const lines = ['🔔 <b>Zeit zum Lernen!</b>', ''];
+      if (due) lines.push(`🔁 Wiederholen: <b>${count('de', 'word', due)}</b>`);
+      if (fresh) lines.push(`🆕 Neu: <b>${count('de', 'word', fresh)}</b>`);
+      lines.push('', `<i>Ich erinnere dich täglich um ${time} · ändern: /remind</i>`);
+      return lines.join('\n');
     },
   },
   btn_start_review: { ru: '▶️ Начать повторение', de: '▶️ Wiederholung starten' },
@@ -439,13 +469,13 @@ Genaue Zeitzone: <code>/timezone +5:30</code>`,
 • Отправьте немецкое или русское слово — я найду перевод, артикль (der/die/das) и произношение
 • Повторяйте карточками, тестами или вводом ответа
 • Каждое слово возвращается прямо перед тем, как вы его забудете: ${intervalsLine('ru')}
-• Я напомню, когда пора повторять 🔔`,
+• Каждый день в выбранное время напомню, что пора заниматься 🔔`,
     de: () => `Lerne russische Wörter mit verteilter Wiederholung 🧠
 
 • Schick ein russisches oder deutsches Wort – ich finde Übersetzung und Aussprache
 • Wiederhole mit Karteikarten, Quiz oder durch Eintippen
 • Jedes Wort kommt zurück, kurz bevor du es vergessen würdest: ${intervalsLine('de')}
-• Ich erinnere dich, wenn es Zeit zum Wiederholen ist 🔔`,
+• Ich erinnere dich jeden Tag zur gewählten Uhrzeit ans Lernen 🔔`,
   },
   short_description: {
     ru: 'Немецкие слова с интервальными повторениями: перевод, артикли, произношение и напоминания 🧠',
@@ -461,6 +491,7 @@ export const COMMANDS = {
     ['find', 'Найти, изменить или удалить слово'],
     ['stats', 'Мой прогресс'],
     ['settings', 'Режим, напоминания, язык'],
+    ['remind', 'Время ежедневного напоминания'],
     ['export', 'Скачать слова (CSV)'],
     ['sample', 'Добавить примеры слов'],
     ['help', 'Как это работает'],
@@ -472,6 +503,7 @@ export const COMMANDS = {
     ['find', 'Wort suchen, bearbeiten oder löschen'],
     ['stats', 'Mein Fortschritt'],
     ['settings', 'Modus, Erinnerungen, Sprache'],
+    ['remind', 'Uhrzeit der täglichen Erinnerung'],
     ['export', 'Wörter herunterladen (CSV)'],
     ['sample', 'Beispielwörter hinzufügen'],
     ['help', 'So funktioniert es'],

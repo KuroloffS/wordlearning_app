@@ -19,10 +19,39 @@ export function localTime(now, offsetMin) {
   return new Date(now + offsetMin * MINUTE).toISOString().slice(11, 16);
 }
 
-/** Quiet hours [start, end) in local hours; start === end means "off". Wraps past midnight. */
-export function inQuietHours(hour, start, end) {
-  if (start === end) return false;
-  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+/** A learning day starts at 04:00 local time (as in Anki), so a late-evening review still counts as "today". */
+export const DAY_START_HOUR = 4;
+
+/**
+ * When an interval of `days` whole days ends: 04:00 local time, `days` learning days after `now`.
+ * All words due on a day are ready together in the morning, so the daily reminder includes them,
+ * and the reminder time no longer depends on the minute a word was last reviewed.
+ */
+export function dueOnDay(now, offsetMin, days) {
+  const shift = offsetMin * MINUTE - DAY_START_HOUR * HOUR;
+  return (Math.floor((now + shift) / DAY) + days) * DAY - shift;
+}
+
+/** Daily reminder times are between 04:00 (the start of the learning day) and 23:59. */
+export const REMIND_MIN = DAY_START_HOUR * 60;
+export const REMIND_MAX = 23 * 60 + 59;
+export const DEFAULT_REMIND_MINUTE = 9 * 60;
+
+/** 540 → "09:00" */
+export function formatClock(minuteOfDay) {
+  const m = Number.isFinite(minuteOfDay) ? minuteOfDay : DEFAULT_REMIND_MINUTE;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** Parses a reminder time: "9", "09:30", "19.30", "7:05". Returns minutes after midnight or null. */
+export function parseClock(text) {
+  const m = String(text).trim().match(/^(\d{1,2})(?:[:.](\d{2}))?$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  if (h > 23 || min > 59) return null;
+  const value = h * 60 + min;
+  return value >= REMIND_MIN && value <= REMIND_MAX ? value : null;
 }
 
 export function formatOffset(offsetMin) {

@@ -1,6 +1,7 @@
 import { Bot, InlineKeyboard, Keyboard, InputFile, GrammyError } from 'grammy';
 import {
   GRADES,
+  DAY,
   DEFAULT_INTERVALS,
   schedule,
   previewIntervals,
@@ -10,7 +11,19 @@ import {
   normalizeAnswer,
   parseBulk,
 } from '../../js/srs.js';
-import { startOfLocalDay, localTime, formatOffset, parseOffset, streakFromDays } from './time.js';
+import {
+  startOfLocalDay,
+  localTime,
+  formatOffset,
+  parseOffset,
+  streakFromDays,
+  dueOnDay,
+  formatClock,
+  parseClock,
+  REMIND_MIN,
+  REMIND_MAX,
+  DEFAULT_REMIND_MINUTE,
+} from './time.js';
 import {
   t,
   tRaw,
@@ -37,7 +50,6 @@ const PAGE_SIZE = 20;
 export const MAX_IMPORT = 500;
 const MAX_AUTO_TRANSLATE = 20; // per message, to stay within the free API quotas
 const MAX_SYNC_ENRICH = 3; // look up pronunciation right away for small additions; bigger batches are done in the background
-const QUIET_PRESETS = [[23, 8], [22, 8], [0, 9], [21, 7], [0, 0]];
 const GRADE_ICONS = ['❌', '😐', '✅', '🚀'];
 const MODES = ['flip', 'choice', 'type'];
 const DIRS = ['forward', 'reverse', 'mixed'];
@@ -57,7 +69,6 @@ function shuffle(arr, random) {
 }
 
 const truncate = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
-const pad2 = (n) => String(n).padStart(2, '0');
 const lineOf = (c) => `${c.word} - ${c.translation}${c.example ? ` - ${c.example}` : ''}`;
 
 /** A line the user sent that could be a word or short phrase to translate automatically. */
@@ -90,6 +101,7 @@ export function orient(item, learn) {
  *   random?: () => number,
  *   translator?: ((text: string, to: string, from?: string) => Promise<string | null>) | null,
  *   dictionary?: ((text: string, lang?: string) => Promise<any>) | null,
+ *   meanings?: ((germanLemma: string) => Promise<string[]>) | null,
  *   fetchAudio?: ((url: string) => Promise<Uint8Array>) | null,
  *   onError?: (err: any) => void,
  * }} [options]
@@ -97,7 +109,16 @@ export function orient(item, learn) {
 export function createBot(
   token,
   db,
-  { clock = Date.now, botInfo, random = Math.random, translator = null, dictionary = null, fetchAudio = null, onError } = {},
+  {
+    clock = Date.now,
+    botInfo,
+    random = Math.random,
+    translator = null,
+    dictionary = null,
+    meanings = null,
+    fetchAudio = null,
+    onError,
+  } = {},
 ) {
   const bot = new Bot(token, botInfo ? { botInfo } : undefined);
 
@@ -105,6 +126,8 @@ export function createBot(
   const HTML = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
   const reply = (ctx, text, extra = {}) => ctx.reply(text, { ...HTML, ...extra });
   const learnOf = (ctx) => (ctx.user.learn === 'ru' ? 'ru' : 'de');
+  /** Daily reminder time, minutes after local midnight. */
+  const remindMinute = (u) => (Number.isInteger(u.remind_minute) ? u.remind_minute : DEFAULT_REMIND_MINUTE);
 
   /** Edits the message with the pressed button; if Telegram refuses (e.g. too old), sends a new one. */
   async function safeEdit(ctx, text, extra = {}) {
@@ -164,34 +187,69 @@ export function createBot(
           return null;
         })
       : Promise.resolve(null);
+  /** Russian words of a German word's first meaning (ru.wiktionary); [] when unknown or unreachable. */
+  const russianMeaning = (lemma) =>
+    meanings
+      ? meanings(lemma).catch((e) => {
+          console.warn('Russian meaning lookup failed:', e.message);
+          return [];
+        })
+      : Promise.resolve([]);
+  /** For an inflected form ("Schmetterlinge") the entry of its dictionary form ("Schmetterling"). */
+  async function dictionaryForm(entry, lang) {
+    if (!entry?.baseForm) return entry;
+    return (await look(entry.baseForm, lang)) ?? entry;
+  }
+  // A reflexive verb as it appears in a sentence ("Halten sich") is learned as "sich halten".
+  const REFLEXIVE = /^(?:sich\s+(\p{L}+)|(\p{L}+)\s+sich)$/iu;
+  const sameWord = (a, b) => stripArticle(a).toLowerCase() === stripArticle(b).toLowerCase();
 
-  /** Builds a card from a single German or Russian word: translation, article, IPA and audio. */
+  /**
+   * Builds a card from a single German or Russian word: translation, article, IPA and audio.
+   * German: German Wiktionary (an inflected form is replaced by its dictionary form), then the Russian
+   * Wiktionary for the meaning, then machine translation. The card also says `from` (what the user typed)
+   * when the word was stored in another form, and `unknown` when no dictionary knows the word.
+   */
   async function autoCard(text, learn) {
+    const input = text.trim();
     let de = '';
     let ru = '';
     let deEntry = null;
     let ruEntry = null;
     let ruLooked = false;
-    if (langOf(text) === 'de') {
-      deEntry = await look(text, 'de');
-      de = deEntry?.headword || text.trim();
-      ru = deEntry?.translations?.slice(0, 2).join(', ') || (await machine(stripArticle(text), 'ru', 'de')) || '';
+    let unknown = false;
+    if (langOf(input) === 'de') {
+      const reflexive = input.match(REFLEXIVE);
+      if (reflexive) {
+        de = `sich ${(reflexive[1] ?? reflexive[2]).toLowerCase()}`;
+        ru = (await machine(de, 'ru', 'de')) || '';
+      } else {
+        deEntry = await dictionaryForm(await look(input, 'de'), 'de');
+        unknown = Boolean(dictionary) && deEntry === null;
+        de = deEntry?.headword || input;
+        ru = deEntry?.translations?.slice(0, 2).join(', ') || '';
+        if (!ru && deEntry) ru = (await russianMeaning(deEntry.lemma)).slice(0, 2).join(', ');
+        if (!ru) ru = (await machine(stripArticle(de), 'ru', 'de')) || '';
+      }
     } else {
-      ruEntry = await look(text, 'ru');
+      ruEntry = await dictionaryForm(await look(input, 'ru'), 'ru');
       ruLooked = true;
-      ru = ruEntry?.lemma || text.trim().toLowerCase();
-      const deWord = ruEntry?.translations?.[0] || (await machine(text, 'de', 'ru')) || '';
+      unknown = Boolean(dictionary) && ruEntry === null;
+      ru = ruEntry?.lemma || input.toLowerCase();
+      const deWord = ruEntry?.translations?.[0] || (await machine(ru, 'de', 'ru')) || '';
       if (deWord) {
         deEntry = await look(deWord, 'de');
         de = deEntry?.headword || deWord;
       }
     }
     if (!de || !ru || de.toLowerCase() === ru.toLowerCase()) return null;
+    const word = learn === 'ru' ? ru : de;
+    const from = langOf(input) === learn && !sameWord(input, word) ? input : undefined;
     if (learn === 'ru') {
       if (!ruLooked) ruEntry = await look(ru.split(',')[0].trim(), 'ru');
-      return { word: ru, translation: de, example: '', phonetic: ruEntry?.ipa ?? '', audio_url: ruEntry?.audio_url ?? '', enriched: ruEntry !== undefined };
+      return { word, translation: de, example: '', phonetic: ruEntry?.ipa ?? '', audio_url: ruEntry?.audio_url ?? '', enriched: ruEntry !== undefined, from, unknown };
     }
-    return { word: de, translation: ru, example: '', phonetic: deEntry?.ipa ?? '', audio_url: deEntry?.audio_url ?? '', enriched: deEntry !== undefined };
+    return { word, translation: ru, example: '', phonetic: deEntry?.ipa ?? '', audio_url: deEntry?.audio_url ?? '', enriched: deEntry !== undefined, from, unknown };
   }
 
   /** Adds article/IPA/audio to manual items (mutates). Failed lookups leave enriched=false so the background job retries. */
@@ -335,12 +393,19 @@ export function createBot(
     return card;
   }
 
-  /** Saves a review; returns the updated card plus the exact `interval` until the next review, or null if it was already answered. */
-  async function applyGrade(card, grade) {
+  /**
+   * Saves a review; returns the updated card plus the `interval` to show ("again in 1 day"), or null if it was
+   * already answered. Intervals of a day or more end at the start of the due day (04:00 local time), so the
+   * word is part of that day's reminder instead of coming back a few minutes later every day.
+   */
+  async function applyGrade(ctx, card, grade) {
     const now = clock();
-    const updated = { ...schedule(card, grade, now, INTERVALS), last_reviewed: now };
+    const next = schedule(card, grade, now, INTERVALS);
+    const interval = next.due - now;
+    const due = interval >= DAY ? dueOnDay(now, ctx.user.tz_offset_min, Math.round(interval / DAY)) : next.due;
+    const updated = { ...next, due, last_reviewed: now };
     const saved = await db.saveReview(updated, card.reps, grade, isNew(card), now);
-    return saved ? { ...updated, interval: updated.due - now } : null;
+    return saved ? { ...updated, interval } : null;
   }
 
   const resultLine = (ctx, g, interval) => `${GRADE_ICONS[g]} ${T(ctx, `grade_${g}`)} · ${T(ctx, 'next_in', fmtInterval(ctx.lang, interval))}`;
@@ -367,7 +432,7 @@ export function createBot(
     const card = await cardFromCallback(ctx, id, reps);
     if (!card) return;
     await ctx.answerCallbackQuery();
-    const result = await applyGrade(card, Number(g));
+    const result = await applyGrade(ctx, card, Number(g));
     if (!result) return;
     await safeEdit(ctx, `${cardText(card, rev === '1')}\n\n${resultLine(ctx, Number(g), result.interval)}`, { reply_markup: audioKb(card) });
     await sendNextCard(ctx);
@@ -381,7 +446,7 @@ export function createBot(
     const ok = chosen === correct;
     await ctx.answerCallbackQuery({ text: T(ctx, ok ? 'correct_toast' : 'wrong_toast') });
     const g = ok ? GRADES.GOOD : GRADES.AGAIN;
-    const result = await applyGrade(card, g);
+    const result = await applyGrade(ctx, card, g);
     if (!result) return;
     const picked = ctx.callbackQuery.message?.reply_markup?.inline_keyboard?.[Number(chosen)]?.[0]?.text ?? '?';
     const verdict = ok ? T(ctx, 'verdict_correct') : T(ctx, 'verdict_chose', picked);
@@ -398,7 +463,7 @@ export function createBot(
     if (!card) return;
     await ctx.answerCallbackQuery();
     if (ctx.user.pending) await setPending(ctx, null);
-    const result = await applyGrade(card, GRADES.AGAIN);
+    const result = await applyGrade(ctx, card, GRADES.AGAIN);
     if (!result) return;
     await safeEdit(ctx, `${cardText(card, rev === '1')}\n\n${T(ctx, 'ask_again')}`, { reply_markup: audioKb(card) });
     await sendNextCard(ctx);
@@ -552,17 +617,16 @@ export function createBot(
   function settingsView(ctx) {
     const u = ctx.user;
     const L = ctx.lang;
-    const quiet = u.quiet_start === u.quiet_end ? t(L, 'off') : `${pad2(u.quiet_start)}:00–${pad2(u.quiet_end)}:00`;
     const mode = t(L, `mode_${MODES.includes(u.mode) ? u.mode : 'flip'}`);
     const dir = t(L, `dir_${DIRS.includes(u.direction) ? u.direction : 'forward'}`);
     const learn = t(L, `learn_${learnOf(ctx)}`);
+    const remindAt = formatClock(remindMinute(u));
     const text = tRaw(L, 'settings', {
       learn,
       mode,
       dir,
       perDay: u.new_per_day,
-      remind: t(L, u.remind ? 'on' : 'off'),
-      quiet,
+      remind: u.remind ? t(L, 'remind_daily', remindAt) : t(L, 'off'),
       tz: formatOffset(u.tz_offset_min),
       time: localTime(clock(), u.tz_offset_min),
       translate: t(L, u.auto_translate ? 'on' : 'off'),
@@ -580,7 +644,10 @@ export function createBot(
       .text('➕5', 'set:new:5')
       .row()
       .text(t(L, u.remind ? 'btn_reminders_on' : 'btn_reminders_off'), 'set:remind')
-      .text(t(L, 'btn_quiet', quiet), 'set:quiet')
+      .row()
+      .text('➖1h', 'set:at:-60')
+      .text(`🕘 ${remindAt}`, 'set:noop')
+      .text('➕1h', 'set:at:60')
       .row()
       .text('➖1h', 'set:tz:-60')
       .text(`🌍 ${formatOffset(u.tz_offset_min)}`, 'set:noop')
@@ -605,7 +672,7 @@ export function createBot(
 
   const cycle = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
 
-  bot.callbackQuery(/^set:(learn|tr|mode|dir|new|remind|tz|quiet|noop)(?::(-?\d+))?$/, async (ctx) => {
+  bot.callbackQuery(/^set:(learn|tr|mode|dir|new|remind|at|tz|noop)(?::(-?\d+))?$/, async (ctx) => {
     const u = ctx.user;
     const [, key, arg] = ctx.match;
     const patch = {};
@@ -615,11 +682,8 @@ export function createBot(
     else if (key === 'dir') patch.direction = cycle(DIRS, u.direction);
     else if (key === 'new') patch.new_per_day = Math.max(0, Math.min(500, u.new_per_day + Number(arg)));
     else if (key === 'remind') patch.remind = !u.remind;
+    else if (key === 'at') patch.remind_minute = Math.max(REMIND_MIN, Math.min(REMIND_MAX, remindMinute(u) + Number(arg)));
     else if (key === 'tz') patch.tz_offset_min = Math.max(-720, Math.min(840, u.tz_offset_min + Number(arg)));
-    else if (key === 'quiet') {
-      const i = QUIET_PRESETS.findIndex(([a, b]) => a === u.quiet_start && b === u.quiet_end);
-      [patch.quiet_start, patch.quiet_end] = QUIET_PRESETS[(i + 1) % QUIET_PRESETS.length];
-    }
     await ctx.answerCallbackQuery();
     if (!Object.keys(patch).length) return;
     await db.updateUser(u.id, patch);
@@ -655,6 +719,22 @@ export function createBot(
     if (off === null) return reply(ctx, T(ctx, 'tz_usage'));
     await db.updateUser(ctx.user.id, { tz_offset_min: off });
     await reply(ctx, T(ctx, 'tz_set', formatOffset(off), localTime(clock(), off)));
+  });
+
+  // /remind 19:30 – daily reminder time; /remind off|on; /remind alone shows the current setting.
+  bot.command(['remind', 'reminder'], async (ctx) => {
+    const u = ctx.user;
+    const arg = ctx.match.trim().toLowerCase();
+    if (/^(off|выкл|aus|stop|стоп)$/.test(arg)) {
+      await db.updateUser(u.id, { remind: false });
+      return reply(ctx, T(ctx, 'remind_off'));
+    }
+    const minute = /^(on|вкл|an)$/.test(arg) ? remindMinute(u) : arg ? parseClock(arg) : null;
+    if (minute === null) {
+      return reply(ctx, T(ctx, 'remind_usage', u.remind ? t(ctx.lang, 'remind_daily', formatClock(remindMinute(u))) : t(ctx.lang, 'off')));
+    }
+    await db.updateUser(u.id, { remind: true, remind_minute: minute });
+    return reply(ctx, T(ctx, 'remind_set', formatClock(minute)));
   });
 
   bot.callbackQuery('wipe', async (ctx) => {
@@ -698,7 +778,7 @@ export function createBot(
     if (card && card.reps === pending.reps) {
       const expected = pending.rev ? card.word : card.translation;
       const g = gradeAnswer(text, expected);
-      const result = await applyGrade(card, g);
+      const result = await applyGrade(ctx, card, g);
       if (result) {
         const verdict = g === GRADES.GOOD ? T(ctx, 'typed_correct') : g === GRADES.HARD ? T(ctx, 'typed_almost', expected) : T(ctx, 'typed_wrong', expected);
         const next = T(ctx, 'next_review_short', fmtInterval(ctx.lang, result.interval));
@@ -766,6 +846,11 @@ export function createBot(
     } else {
       msg = T(ctx, 'nothing_new');
     }
+    const list = (xs) => (xs.length > 8 ? `${xs.slice(0, 8).join(', ')}, …` : xs.join(', '));
+    const forms = auto.filter((a) => a.from).map((a) => `${a.from} → ${a.word}`);
+    const unknown = auto.filter((a) => a.unknown).map((a) => a.from ?? a.word);
+    if (forms.length) msg += `\n${T(ctx, 'form_note', list(forms))}`;
+    if (unknown.length) msg += `\n${T(ctx, 'unknown_note', list(unknown))}`;
     const skipped = all.length - added.length;
     if (skipped > 0) msg += `\n${T(ctx, 'skipped_dups', skipped)}`;
     if (failed.length) msg += `\n\n${T(ctx, 'not_translated', failedText)}`;

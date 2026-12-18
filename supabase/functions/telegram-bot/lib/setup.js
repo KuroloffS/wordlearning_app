@@ -5,7 +5,7 @@
 import { t, COMMANDS } from './i18n.js';
 
 /** Bump when commands/descriptions change so they are re-sent to Telegram. */
-export const SETUP_VERSION = 2;
+export const SETUP_VERSION = 3;
 const RECHECK_MS = 60 * 60 * 1000; // verify the webhook once an hour
 
 // [Telegram language_code (undefined = everyone else), interface language]

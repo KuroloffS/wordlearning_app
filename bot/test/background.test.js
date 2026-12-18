@@ -12,46 +12,85 @@ async function learnOneWord(h, text = 'die Sonne - солнце') {
   await h.send(text);
   await h.send('/review');
   await h.press(h.buttons(h.last())[0]);
-  await h.press(h.buttons(h.last('editMessageText'))[3]); // Easy → back in 1 day
+  await h.press(h.buttons(h.last('editMessageText'))[3]); // Easy → back the next day
 }
 
-test('reminders: due words, gap, quiet hours, language', async () => {
-  // 09:00 UTC = 14:00 in UTC+5 (default time zone for the Russian interface)
-  const h = harness({ start: Date.UTC(2026, 0, 5, 9, 0) });
+// Local time in UTC+5 (the default for the Russian interface) → timestamp. The harness starts on Jan 5, 14:00.
+const at = (day, hh, mm, ms = 0) => Date.UTC(2026, 0, day, hh - 5, mm, 0, ms);
+
+test('daily reminder: once a day at the same time, never drifting', async () => {
+  const h = harness();
   await learnOneWord(h);
-  const opts = (now) => ({ now, gapMin: 180, idleMin: 20, pauseMs: 0 });
+  // "Easy" on Jan 5 at 14:00 → due at the start of Jan 6 (04:00 local), shown to the user as "1 day"
+  assert.equal(h.cardByWord('die Sonne').due, at(6, 4, 0));
+  assert.match(h.last('editMessageText').text, /Легко · снова через 1 д/);
 
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(h.clock.now + HOUR))).sent, 0);
-  const later = h.clock.now + DAY + MINUTE;
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(later))).sent, 1);
-  assert.match(h.last().text, /Пора повторить! Слов на повторение: <b>1<\/b>/);
+  const opts = (now) => ({ now, pauseMs: 0 });
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(6, 8, 59)))).sent, 0); // default time: 09:00
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(6, 9, 0, 1200)))).sent, 1);
+  assert.match(h.last().text, /Время учить слова!/);
+  assert.match(h.last().text, /Повторить: <b>1 слово<\/b>/);
+  assert.match(h.last().text, /Напоминаю каждый день в 09:00/);
   assert.deepEqual(h.buttons(h.last()), ['review']);
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(later + HOUR))).sent, 0); // gap
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(Date.UTC(2026, 0, 6, 18, 30)))).sent, 0); // 23:30 local: quiet
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(Date.UTC(2026, 0, 7, 4, 0)))).sent, 1); // 09:00 local
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(6, 9, 1)))).sent, 0); // once a day
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(6, 20, 0)))).sent, 0);
 
-  const g = harness({ user: USERS.de, start: Date.UTC(2026, 0, 5, 9, 0) });
-  await learnOneWord(g, 'дом - das Haus');
-  await sendReminders(g.bot.api, g.db, opts(g.clock.now + DAY + MINUTE));
-  assert.match(g.last().text, /Zeit zum Wiederholen! <b>1<\/b> Wort wartet auf dich/);
+  // Still not reviewed: the next reminders come at 09:00 again – a pass that ran late one day
+  // must not push the next day's reminder later (that was the "2 more minutes every day" bug).
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(7, 9, 0, 300)))).sent, 1);
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(8, 9, 0, 100)))).sent, 1);
+  // A pass more than 3 hours after the reminder time (e.g. the job was down) skips the day.
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(9, 12, 1)))).sent, 0);
 });
 
-test('reminders back off when the previous one was ignored', async () => {
-  const h = harness({ start: Date.UTC(2026, 0, 5, 4, 0) });
-  await learnOneWord(h);
-  const opts = (now) => ({ now, gapMin: 180, idleMin: 20, pauseMs: 0 });
-  const t0 = h.clock.now + DAY + MINUTE;
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(t0))).sent, 1);
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(t0 + 4 * HOUR))).sent, 0);
-  h.clock.now = t0 + 5 * HOUR;
-  await h.send('/stats');
-  assert.equal((await sendReminders(h.bot.api, h.db, opts(t0 + 6 * HOUR))).sent, 1);
+test('daily reminder: waits while you study, German text, new words only if you have not studied today', async () => {
+  // German interface: UTC+1, reminder at 09:00 local = 08:00 UTC
+  const g = harness({ user: USERS.de });
+  await learnOneWord(g, 'дом - das Haus');
+  g.clock.now = Date.UTC(2026, 0, 6, 7, 55);
+  await g.send('/stats'); // using the bot at 08:55
+  assert.equal((await sendReminders(g.bot.api, g.db, { now: Date.UTC(2026, 0, 6, 8, 0), pauseMs: 0 })).sent, 0);
+  assert.equal((await sendReminders(g.bot.api, g.db, { now: Date.UTC(2026, 0, 6, 8, 16), pauseMs: 0 })).sent, 1);
+  assert.match(g.last().text, /Zeit zum Lernen!/);
+  assert.match(g.last().text, /Wiederholen: <b>1 Wort<\/b>/);
+  assert.match(g.last().text, /Ich erinnere dich täglich um 09:00/);
+
+  const h = harness();
+  await h.send('/start');
+  await h.send('/sample');
+  await h.send('/remind 19:30');
+  assert.equal(h.userState().remind_minute, 19 * 60 + 30);
+  assert.match(h.last().text, /каждый день в <b>19:30<\/b>/);
+  const opts = (now) => ({ now, pauseMs: 0 });
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(5, 19, 29)))).sent, 0);
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(5, 19, 30)))).sent, 1);
+  assert.match(h.last().text, /Новых: <b>12 слов<\/b>/);
+  assert.doesNotMatch(h.last().text, /Повторить/);
+
+  // Studied in the morning (and nothing is due): no reminder that evening.
+  h.clock.now = at(6, 8, 0);
+  await h.send('/review');
+  await h.press(h.buttons(h.last())[0]);
+  await h.press(h.buttons(h.last('editMessageText'))[3]);
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(6, 19, 30)))).sent, 0);
+
+  await h.send('/remind off');
+  assert.equal(h.userState().remind, false);
+  assert.equal((await sendReminders(h.bot.api, h.db, opts(at(7, 19, 30)))).sent, 0);
+  await h.send('/remind');
+  assert.match(h.last().text, /Напоминание: <b>выкл<\/b>/);
+  await h.send('/remind on');
+  assert.equal(h.userState().remind, true);
+  assert.equal(h.userState().remind_minute, 19 * 60 + 30);
+  await h.send('/remind 3:00');
+  assert.match(h.last().text, /с 04:00 до 23:59/);
+  assert.equal(h.userState().remind_minute, 19 * 60 + 30);
 });
 
 test('reminders: blocked users are switched off, temporary errors are retried, test users are separate', async () => {
   const h = harness();
   await learnOneWord(h);
-  const now = h.clock.now + DAY + MINUTE;
+  const now = at(6, 9, 0);
   assert.equal((await sendReminders(h.bot.api, h.db, { now, test: true, pauseMs: 0 })).sent, 0);
   const blocked = {
     sendMessage: async () => {
@@ -63,7 +102,7 @@ test('reminders: blocked users are switched off, temporary errors are retried, t
 
   const h2 = harness();
   await learnOneWord(h2);
-  const now2 = h2.clock.now + DAY + MINUTE;
+  const now2 = at(6, 9, 0);
   await sendReminders({ sendMessage: async () => Promise.reject(new Error('socket hang up')) }, h2.db, { now: now2, pauseMs: 0 });
   assert.equal(h2.userState().last_notified_at, null);
   assert.equal((await sendReminders(h2.bot.api, h2.db, { now: now2 + MINUTE, pauseMs: 0 })).sent, 1);

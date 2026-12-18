@@ -135,10 +135,13 @@ test('settings: learning language, auto-translation, mode, limits, time zone; li
   assert.equal(h.userState().mode, 'choice');
   await h.press('set:new:5');
   assert.equal(h.userState().new_per_day, 25);
+  assert.match(h.last('editMessageText').text, /Напоминание: <b>каждый день в 09:00<\/b>/);
+  await h.press('set:at:60');
+  assert.equal(h.userState().remind_minute, 10 * 60);
+  assert.ok(h.labels(h.last('editMessageText')).includes('🕘 10:00'));
   await h.press('set:remind');
   assert.equal(h.userState().remind, false);
-  await h.press('set:quiet');
-  assert.deepEqual([h.userState().quiet_start, h.userState().quiet_end], [22, 8]);
+  assert.match(h.last('editMessageText').text, /Напоминание: <b>выкл<\/b>/);
   await h.send('/timezone +3');
   assert.equal(h.userState().tz_offset_min, 180);
   await h.send('/timezone banana');
@@ -208,11 +211,47 @@ test('a single word is translated with article, IPA and audio (Russian interface
   await h.send('кошка');
   assert.match(h.last().text, /<b>die Katze<\/b> <i>\[ˈkat͡sə\]<\/i> — кошка/);
 
-  // Not in the dictionary: machine translation; unknown words are reported.
+  // Not in the dictionary: machine translation, with a hint to check the spelling; untranslatable words are reported.
   await h.send('Fahrrad\nqwzxv\nboom');
   msg = h.last().text;
   assert.match(msg, /Добавлено: <b>Fahrrad<\/b> — велосипед/);
+  assert.match(msg, /Нет в словаре, перевод машинный — проверьте написание: Fahrrad/);
   assert.match(msg, /Не удалось перевести: qwzxv, boom/);
+});
+
+test('words from a text: dictionary forms, Russian Wiktionary meanings, reflexive verbs, typos', async () => {
+  const h = harness();
+  await h.send('/start');
+
+  // A plural is saved as its dictionary form, with article and the dictionary's translation.
+  await h.send('Schmetterlinge');
+  let msg = h.last().text;
+  assert.match(msg, /Добавлено: <b>der Schmetterling<\/b> <i>\[ˈʃmɛtɐlɪŋ\]<\/i> — бабочка, мотылёк/);
+  assert.match(msg, /Записал в словарной форме: Schmetterlinge → der Schmetterling/);
+  assert.doesNotMatch(msg, /машинный/);
+
+  // German Wiktionary has the word but no Russian translation: the Russian Wiktionary's meaning is used.
+  await h.send('Bildband');
+  assert.match(h.last().text, /<b>der Bildband<\/b> <i>\[ˈbɪltˌbant\]<\/i> — фотоальбом/);
+  assert.deepEqual(h.meaningCalls, ['Bildband']); // asked only when the German entry has no Russian translation
+
+  // A reflexive verb in sentence order is learned as "sich …" (a machine translator misreads "Halten sich").
+  await h.send('Halten sich');
+  msg = h.last().text;
+  assert.match(msg, /<b>sich halten<\/b> — держаться/);
+  assert.match(msg, /Halten sich → sich halten/);
+
+  // A misspelt word is in no dictionary: the user is told to check it.
+  await h.send('Vorgesmack');
+  msg = h.last().text;
+  assert.match(msg, /<b>Vorgesmack<\/b> — предварительный вкус/);
+  assert.match(msg, /проверьте написание: Vorgesmack/);
+
+  // Several words at once: the notes list them all.
+  await h.send('Schmetterlinge\nVorgesmack\nKatze');
+  msg = h.last().text;
+  assert.match(msg, /Записал в словарной форме: Schmetterlinge → der Schmetterling/);
+  assert.match(msg, /Уже есть в вашем списке \(пропущено\): 2/);
 });
 
 test('German interface: words are saved Russian-first', async () => {

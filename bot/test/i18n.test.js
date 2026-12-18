@@ -62,10 +62,11 @@ test('language detection, plurals, intervals', () => {
 });
 
 test('sentences agree with the number of words', () => {
-  assert.match(t('de', 'reminder', 1), /<b>1<\/b> Wort wartet auf dich\.\n\nWiederhole es jetzt, bevor du es vergisst/);
-  assert.match(t('de', 'reminder', 3), /<b>3<\/b> Wörter warten auf dich\.\n\nWiederhole sie jetzt, bevor du sie vergisst/);
-  assert.match(t('ru', 'reminder', 1), /Повторите его сейчас/);
-  assert.match(t('ru', 'reminder', 21), /Повторите их сейчас/);
+  assert.match(t('de', 'reminder', 1, 0, '09:00'), /Wiederholen: <b>1 Wort<\/b>\n\n<i>Ich erinnere dich täglich um 09:00/);
+  assert.match(t('de', 'reminder', 3, 12, '09:00'), /Wiederholen: <b>3 Wörter<\/b>\n🆕 Neu: <b>12 Wörter<\/b>/);
+  assert.match(t('ru', 'reminder', 1, 0, '09:00'), /Повторить: <b>1 слово<\/b>/);
+  assert.match(t('ru', 'reminder', 0, 21, '19:30'), /Новых: <b>21 слово<\/b>\n\n<i>Напоминаю каждый день в 19:30/);
+  assert.doesNotMatch(t('ru', 'reminder', 0, 5, '09:00'), /Повторить/);
   assert.match(t('ru', 'limit_reached', 20, 1, 'X'), /Ещё 1 слово ждёт завтра/);
   assert.match(t('ru', 'limit_reached', 20, 5, 'X'), /Ещё 5 слов ждут завтра/);
   assert.match(t('de', 'limit_reached', 20, 1, 'X'), /Ein weiteres Wort wartet auf morgen/);

@@ -17,7 +17,7 @@ There is no server to rent or maintain.
 | Part | State |
 |---|---|
 | Database (project **WordLearning Bot**, org Kuroloff, region Frankfurt) | ✅ all migrations applied |
-| Edge Function `telegram-bot` | ✅ deployed (version `2026-11-04.5`) and tested end to end against the real dictionary |
+| Edge Function `telegram-bot` | ✅ deployed (version `2026-12-18.1`) and tested end to end against the real dictionaries |
 | Every-minute background job (`wordlearning-bot-tick`) | ✅ running |
 | `BOT_TOKEN` | ✅ connected; webhook, command menu and description set in Russian and German |
 
@@ -37,8 +37,13 @@ There is no server to rent or maintain.
   | `кошка` | **die Katze** [ˈkat͡sə] — кошка 🔊 |
   | `велосипед` | **das Fahrrad** [ˈfaːɐ̯ˌʁaːt] — велосипед 🔊 |
   | `schnell` | **schnell** [ʃnɛl] — быстрый, скорый 🔊 |
+  | `Schmetterlinge` | **der Schmetterling** [ˈʃmɛtɐlɪŋ] — бабочка, мотылёк 🔊 |
+  | `Bildband` | **der Bildband** [ˈbɪltˌbant] — фотоальбом 🔊 |
 
-  The bot adds a missing article and fixes a wrong one: `katze` and `der Katze` both become *die Katze*.
+  - The bot adds a missing article and fixes a wrong one: `katze` and `der Katze` both become *die Katze*.
+  - Plurals and other inflected forms are saved in their dictionary form, and the reply says so: `Schmetterlinge` → *der Schmetterling*, `Ratschlägen` → *der Ratschlag*, `wirtschaftlichen` → *wirtschaftlich*.
+  - A reflexive verb copied from a sentence is saved as `sich …`: `Halten sich` → *sich halten*.
+  - A word that no dictionary knows gets a machine translation and a warning to check the spelling, for example the typo `Vorgesmack`.
 - **Or add your own translation**, one pair per line: `lernen - учить - Ich lerne Deutsch.`
   - You can send up to 500 lines at once, for example two columns copied from Excel.
   - A pair written the other way round, such as `кошка - die Katze`, is turned around automatically.
@@ -57,10 +62,12 @@ There is no server to rent or maintain.
   - **Hard** repeats the current interval.
   - **Good** moves one step up.
   - **Easy** skips a step.
-- **🔔 Reminders.** When words become due, the bot sends a "Start review" message.
-  - At most one every 3 hours, and only every 12 hours after an ignored reminder.
-  - None while you're studying.
-  - None during quiet hours (23:00–08:00 by default).
+- **🔔 Daily reminder** at a time you choose, 09:00 by default: `/remind 19:30`, or ➖1h / ➕1h in ⚙️ Settings.
+  - It comes once a day at that time, never later from one day to the next.
+  - It is sent when words are due for review, or when new words are waiting and you haven't studied yet that day.
+  - If you're using the bot right then, it waits until you have stopped for 20 minutes (at most 3 hours).
+  - `/remind off` turns it off and `/remind on` turns it back on.
+  - Words with an interval of a day or more become due at 04:00 on their day, so all of a day's words are in that day's reminder.
   - Times are in your time zone: UTC+5 by default for the Russian interface, UTC+1 for the German one. Change it in ⚙️ or with `/timezone +3`.
 - **Daily limit for new words:** 20 by default, changeable in Settings.
 - **📊 Stats.** Words by status, due now, today's reviews and accuracy, streak, and a 7-day forecast.
@@ -69,35 +76,38 @@ There is no server to rent or maintain.
 - `/list` shows your words page by page.
 - `/find word` lets you ✏️ edit, 🔄 reset or 🗑 delete a word.
 - `/export` sends a CSV that opens correctly in Excel.
-- **⚙️ Settings:** what you learn, automatic translation, mode, direction (word→translation, translation→word or mixed), new words per day, reminders, quiet hours, time zone, interface language, and "delete all my words".
+- **⚙️ Settings:** what you learn, automatic translation, mode, direction (word→translation, translation→word or mixed), new words per day, reminder on/off and its time, time zone, interface language, and "delete all my words".
 
-Commands: `/review /add /list /find /stats /settings /timezone /export /sample /help /cancel`
+Commands: `/review /add /list /find /stats /settings /remind /timezone /export /sample /help /cancel`
 
 ## Where the words come from
 
 | Source | Used for |
 |---|---|
-| [German Wiktionary](https://de.wiktionary.org) | One request gives the article, IPA and the Russian translation of a German word, or the German meaning of a Russian word. |
+| [German Wiktionary](https://de.wiktionary.org) | One request gives the article, IPA and the Russian translation of a German word, or the German meaning of a Russian word. For a plural or other inflected form it points to the dictionary form, which the bot then looks up. |
+| [Russian Wiktionary](https://ru.wiktionary.org) | The Russian meaning of a German word when the German Wiktionary has no Russian translation for it (common): `Bildband` → фотоальбом, `schwärmen` → роиться. |
 | [Wikimedia Commons](https://commons.wikimedia.org) | Native pronunciation recordings. Commons serves MP3 versions that Telegram plays as voice messages. |
-| [MyMemory](https://mymemory.translated.net) | Fallback machine translation for words that Wiktionary doesn't have, such as phrases and rare words. |
+| [MyMemory](https://mymemory.translated.net) | Last-resort machine translation for words no dictionary has, such as phrases and rare compounds. |
 
 - No API keys are needed. Requests send a descriptive User-Agent, as Wikimedia asks.
 - Wiktionary and Commons content is licensed CC BY-SA. The `/help` text credits both.
+- MyMemory's anonymous quota is counted per IP address. Supabase's servers share theirs, so the fallback can hit "429 too many requests". The bot then says it couldn't translate the word and asks for `слово - перевод`. To give the bot its own quota (about 50,000 characters a day), add your email as the `MYMEMORY_EMAIL` secret (see Settings below).
 
 ## How it works
 
 ```
 Telegram ──webhook──▶ Edge Function telegram-bot ──▶ Postgres (users, cards, review_log)
                         ▲          │
-pg_cron (every minute) ─┘          ├──▶ de.wiktionary.org (translation, article, IPA)
-  ?action=tick                     ├──▶ Wikimedia Commons (pronunciation recordings)
-                                   └──▶ MyMemory (fallback translation)
+pg_cron (every minute) ─┘          ├──▶ de.wiktionary.org (translation, article, IPA, dictionary form)
+  ?action=tick                     ├──▶ ru.wiktionary.org (Russian meaning when the German entry has none)
+                                   ├──▶ Wikimedia Commons (pronunciation recordings)
+                                   └──▶ MyMemory (last-resort translation)
 ```
 
 Every minute the tick does three things:
 - It looks up articles and pronunciations for words added in bulk.
 - It keeps the webhook connected. Once an hour it checks the connection and repairs it if needed. After an update that changes the command menu or descriptions (a new `SETUP_VERSION`), it sends them to Telegram again.
-- It sends due reminders. The reminder query claims users atomically, so a user is never reminded twice.
+- It sends the daily reminders whose time has come (`claim_daily_reminders`). The query claims users atomically and at most once per day, so a user is never reminded twice.
 
 **Security**
 - Telegram requests are accepted only with a secret token derived from `BOT_TOKEN`.
@@ -128,9 +138,10 @@ The Edge Function logs are in the dashboard under **Edge Functions → telegram-
 | Secret | Default | Meaning |
 |---|---|---|
 | `BOT_TOKEN` | — | **Required.** Token from @BotFather |
-| `MYMEMORY_EMAIL` | — | Your email for MyMemory. Raises the free fallback quota from about 5,000 to about 50,000 characters a day |
-| `REMINDER_GAP_MINUTES` | 180 | Minimum time between two reminders to the same user |
-| `REMINDER_IDLE_MINUTES` | 20 | Don't remind someone who used the bot in the last N minutes |
+| `MYMEMORY_EMAIL` | — | Your email for MyMemory. Gives the last-resort translator its own quota of about 50,000 characters a day instead of the shared anonymous one |
+| `REMINDER_IDLE_MINUTES` | 20 | At the reminder time, wait until the user hasn't used the bot for N minutes |
+
+Each user's reminder time is a setting in the bot (`/remind`), stored in `users.remind_minute`.
 
 To switch to a different bot, put its token in the `BOT_TOKEN` secret:
 - Open the [Supabase dashboard](https://supabase.com/dashboard), go to **WordLearning Bot** → **Edge Functions** → **Secrets**, and update `BOT_TOKEN`.
@@ -179,7 +190,7 @@ select content from net._http_response order by id desc limit 1;
 delete from users where id < 0;
 ```
 
-Adding `"reminders": true` to the body also runs a reminder pass for test users. Adding `"enrich": true` runs the background lookup.
+Adding `"reminders": true` to the body also runs a reminder pass for test users. Their reminder time must have come, so set it first, for example `update users set remind_minute = 600 where id < 0`. Adding `"enrich": true` runs the background lookup.
 
 ### Running locally (development only)
 
@@ -211,21 +222,24 @@ The columns used by the German ↔ Russian version are:
 - `users.ui_lang`: the interface language, `ru` or `de`;
 - `users.learn`: the language being learned, `de` or `ru`;
 - `users.auto_translate`;
+- `users.remind_minute`: the daily reminder time, in minutes after local midnight (540 = 09:00);
 - `cards.audio_file_id`: Telegram's id of the uploaded recording.
 
-The columns `users.lang` and `users.translate_to` and the function `touch_user` are left over from the earlier Uzbek/Russian/English version. Nothing uses them any more, and they can be dropped.
+Left over from earlier versions, and no longer used by anything, so they can be dropped:
+- the columns `users.lang`, `users.translate_to`, `users.quiet_start` and `users.quiet_end`;
+- the functions `touch_user`, `claim_reminders` and `reminder_gap_passed`.
 
 ## Code layout
 
 ```
 bot/src/bot.js            commands, buttons, review flow, settings
-bot/src/dictionary.js     German Wiktionary + Wikimedia Commons (article, IPA, translation, recordings)
+bot/src/dictionary.js     German and Russian Wiktionary + Wikimedia Commons (article, IPA, translation, dictionary form, recordings)
 bot/src/translate.js      German/Russian helpers and the MyMemory fallback
 bot/src/i18n.js           all texts in Russian and German
 bot/src/samples.js        German ↔ Russian starter words
-bot/src/reminders.js      reminders and background lookups
+bot/src/reminders.js      daily reminders and background lookups
 bot/src/setup.js          webhook, command menu and bot description setup
-bot/src/time.js           time zones, quiet hours, streak
+bot/src/time.js           time zones, reminder times, learning days, streak
 bot/src/db/supabase.js    Supabase data access
 bot/src/db/memory.js      the same interface in memory (tests, DB=memory)
 bot/src/index.js          local long-polling runner
@@ -241,10 +255,11 @@ supabase/migrations/      database schema, functions and the scheduled job
 cd bot && npm test
 ```
 
-There are 45 tests. They drive the whole bot with simulated Telegram updates, covering:
+There are 49 tests. They drive the whole bot with simulated Telegram updates, covering:
 - both interface languages, both learning directions, automatic cards and the article rules;
-- dictionary parsing against excerpts of real Wiktionary pages;
+- dictionary forms of inflected words, Russian Wiktionary meanings, reflexive verbs and unknown words;
+- dictionary parsing against excerpts of real German and Russian Wiktionary pages;
 - pronunciation upload and reuse;
 - every review mode, including article leniency when typing, and editing;
-- settings and reminder rules (spacing, quiet hours, back-off, blocked users);
+- settings and the daily reminder (same time every day even when a pass runs late, once a day, waiting while you study, new words only if you haven't studied, `/remind`, blocked users);
 - background lookups, webhook and profile setup, and a check that the Edge Function copy is up to date.
