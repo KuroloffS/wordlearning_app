@@ -1,30 +1,39 @@
 // GENERATED from bot/src/reminders.js by bot/scripts/build-edge.mjs — edit the source file, then run `npm run build:edge` in bot/.
 // Background work, run once a minute (Supabase cron → Edge Function, or a timer in the Node runner):
-//  - message users whose words are due for review
-//  - look up transcription/pronunciation for newly added English words
+//  - the daily reminder, at each user's chosen local time
+//  - look up article, transcription and pronunciation for words added in bulk
 import { InlineKeyboard, GrammyError } from 'grammy';
 import { t, LANGS } from './i18n.js';
-import { englishCandidate, mapLimit } from './translate.js';
+import { langOf, mapLimit } from './translate.js';
+import { withArticle } from './dictionary.js';
+import { formatClock } from './time.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * One reminder pass. Returns { sent, failed }.
- * gapMin  – minimum minutes between two reminders to the same user
- * idleMin – don't remind users who used the bot in the last N minutes (they're studying already)
- * test    – only synthetic test users (negative ids); real users otherwise
+ * One reminder pass. Each user gets at most one reminder a day, at their reminder time (remind_minute,
+ * local), if words are due for review or – when they haven't studied yet today – new words are waiting.
+ * Returns { sent, failed }.
+ * idleMin   – someone who used the bot in the last N minutes is studying already: wait until they stop
+ * windowMin – how long after the reminder time it may still be sent (e.g. after such a wait)
+ * test      – only synthetic test users (negative ids); real users otherwise
  */
-export async function sendReminders(api, db, { now = Date.now(), gapMin = 180, idleMin = 20, limit = 150, test = false, pauseMs = 40 } = {}) {
-  const rows = await db.claimReminders(now, gapMin, idleMin, limit, test);
+export async function sendReminders(
+  api,
+  db,
+  { now = Date.now(), idleMin = 20, windowMin = 180, limit = 150, test = false, pauseMs = 40 } = {},
+) {
+  const rows = await db.claimReminders(now, idleMin, windowMin, limit, test);
   let sent = 0;
   let failed = 0;
   for (const r of rows) {
-    const lang = LANGS.includes(r.lang) ? r.lang : 'en';
-    const n = Number(r.due_count);
+    const lang = LANGS.includes(r.lang) ? r.lang : 'ru';
+    const due = Number(r.due_count);
+    const fresh = Number(r.new_count);
     try {
-      await api.sendMessage(r.user_id, t(lang, 'reminder', n), {
+      await api.sendMessage(r.user_id, t(lang, 'reminder', due, fresh, formatClock(Number(r.remind_minute))), {
         parse_mode: 'HTML',
-        reply_markup: new InlineKeyboard().text(t(lang, 'btn_start_review'), 'review'),
+        reply_markup: new InlineKeyboard().text(t(lang, due ? 'btn_start_review' : 'btn_start_learning'), 'review'),
       });
       sent++;
     } catch (e) {
@@ -45,18 +54,21 @@ export async function sendReminders(api, db, { now = Date.now(), gapMin = 180, i
 }
 
 /**
- * Looks up transcription + pronunciation audio for words added in bulk.
- * Words that aren't English (or have no entry) are marked done with empty values.
- * Network errors leave the card for a later pass.
+ * Looks up article, transcription and pronunciation for words added in bulk.
+ * German nouns get their article ("Haus" → "das Haus"). Words without a dictionary entry are
+ * marked done with empty values; network errors leave the card for a later pass.
  */
 export async function enrichCards(db, dictionary, { limit = 25 } = {}) {
   if (!dictionary) return { done: 0 };
   const cards = await db.cardsToEnrich(limit);
   let done = 0;
-  await mapLimit(cards, 4, async (c) => {
+  await mapLimit(cards, 3, async (c) => {
     try {
-      const r = englishCandidate(c.word) ? await dictionary(c.word) : null;
-      await db.saveEnrichment(c.id, { phonetic: r?.phonetic ?? '', audio_url: r?.audio_url ?? '' });
+      const e = await dictionary(c.word, langOf(c.word));
+      const patch = { phonetic: e?.ipa ?? '', audio_url: e?.audio_url ?? '' };
+      const word = withArticle(c.word, e);
+      if (word !== c.word) patch.word = word;
+      await db.saveEnrichment(c.id, patch);
       done++;
     } catch (e) {
       console.warn('Enrichment failed for', c.word, e.message);
@@ -66,13 +78,13 @@ export async function enrichCards(db, dictionary, { limit = 25 } = {}) {
 }
 
 /** Node runner helper: runs both jobs on a timer. Returns a stop function. */
-export function startBackgroundLoop(api, db, { everySec = 60, gapMin, idleMin, dictionary } = {}) {
+export function startBackgroundLoop(api, db, { everySec = 60, idleMin, dictionary } = {}) {
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      const r = await sendReminders(api, db, { now: Date.now(), gapMin, idleMin });
+      const r = await sendReminders(api, db, { now: Date.now(), idleMin });
       if (r.sent) console.log(`Sent ${r.sent} reminder(s)`);
       await enrichCards(db, dictionary);
     } catch (e) {

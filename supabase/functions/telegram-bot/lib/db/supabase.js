@@ -12,9 +12,16 @@ function toCard(row) {
   return { ...row, due: ms(row.due), created_at: ms(row.created_at), last_reviewed: ms(row.last_reviewed) };
 }
 
+// The interface language lives in the column ui_lang ('ru' | 'de'); the bot calls it `lang`.
 function toUser(row) {
   if (!row) return null;
-  return { ...row, last_active_at: ms(row.last_active_at), last_notified_at: ms(row.last_notified_at), created_at: ms(row.created_at) };
+  return {
+    ...row,
+    lang: row.ui_lang ?? 'ru',
+    last_active_at: ms(row.last_active_at),
+    last_notified_at: ms(row.last_notified_at),
+    created_at: ms(row.created_at),
+  };
 }
 
 function check({ data, error, count }) {
@@ -34,13 +41,14 @@ export function createSupabaseDb(url, serviceKey) {
     /** Creates the user on first contact (with default language settings) or refreshes name/activity. */
     async touchUser(from, now, defaults = {}) {
       const row = check(
-        await sb.rpc('touch_user', {
+        await sb.rpc('touch_user_v3', {
           p_id: from.id,
           p_username: from.username ?? null,
           p_first_name: from.first_name ?? null,
           p_language_code: from.language_code ?? null,
-          p_lang: defaults.lang ?? 'en',
-          p_translate_to: defaults.translate_to ?? null,
+          p_ui_lang: defaults.lang ?? 'ru',
+          p_learn: defaults.learn ?? 'de',
+          p_tz_offset_min: defaults.tz_offset_min ?? 300,
           p_now: iso(now),
         }),
       );
@@ -53,6 +61,10 @@ export function createSupabaseDb(url, serviceKey) {
 
     async updateUser(id, patch) {
       const p = { ...patch };
+      if ('lang' in p) {
+        p.ui_lang = p.lang;
+        delete p.lang;
+      }
       for (const k of ['last_active_at', 'last_notified_at']) if (typeof p[k] === 'number') p[k] = iso(p[k]);
       check(await sb.from('users').update(p).eq('id', id));
     },
@@ -106,7 +118,7 @@ export function createSupabaseDb(url, serviceKey) {
       const card = await this.getCard(userId, id);
       if (!card) return 'missing';
       const patch = { word: word.trim().slice(0, 200), translation: translation.trim().slice(0, 300), example: (example ?? '').trim().slice(0, 500) };
-      if (patch.word.toLowerCase() !== card.word.toLowerCase()) Object.assign(patch, { phonetic: '', audio_url: '', enriched: false });
+      if (patch.word.toLowerCase() !== card.word.toLowerCase()) Object.assign(patch, { phonetic: '', audio_url: '', audio_file_id: '', enriched: false });
       const { error } = await sb.from('cards').update(patch).eq('user_id', userId).eq('id', id);
       if (error?.code === '23505') return 'duplicate';
       if (error) throw new Error(`Supabase: ${error.message}`);
@@ -190,27 +202,40 @@ export function createSupabaseDb(url, serviceKey) {
     },
 
     /**
-     * Atomically picks users who should get a reminder now and marks them as notified.
+     * Atomically picks users whose daily reminder is due now and marks them as notified.
      * `test` selects only the synthetic test users (negative ids) instead of real ones.
      */
-    async claimReminders(now, gapMin, idleMin, limit, test = false) {
+    async claimReminders(now, idleMin, windowMin, limit, test = false) {
       const rows = check(
-        await sb.rpc('claim_reminders', { p_now: iso(now), p_gap_min: gapMin, p_idle_min: idleMin, p_limit: limit, p_test: test }),
+        await sb.rpc('claim_daily_reminders', { p_now: iso(now), p_idle_min: idleMin, p_window_min: windowMin, p_limit: limit, p_test: test }),
       );
-      return (rows ?? []).map((r) => ({ ...r, due_count: Number(r.due_count), prev_notified_at: ms(r.prev_notified_at) }));
+      return (rows ?? []).map((r) => ({
+        ...r,
+        due_count: Number(r.due_count),
+        new_count: Number(r.new_count),
+        remind_minute: Number(r.remind_minute),
+        prev_notified_at: ms(r.prev_notified_at),
+      }));
     },
 
     async cardsToEnrich(limit) {
       return check(await sb.from('cards').select('id, word').eq('enriched', false).order('created_at').limit(limit));
     },
 
-    async saveEnrichment(id, { phonetic = '', audio_url = '' }) {
-      check(
-        await sb
-          .from('cards')
-          .update({ phonetic: String(phonetic).slice(0, 100), audio_url: String(audio_url).slice(0, 500), enriched: true })
-          .eq('id', id),
-      );
+    /** Stores pronunciation data; `word` (e.g. with the article added) is skipped if the user already has that word. */
+    async saveEnrichment(id, { phonetic = '', audio_url = '', word }) {
+      const patch = { phonetic: String(phonetic).slice(0, 100), audio_url: String(audio_url).slice(0, 500), audio_file_id: '', enriched: true };
+      if (word) {
+        const { error } = await sb.from('cards').update({ ...patch, word: String(word).slice(0, 200) }).eq('id', id);
+        if (!error) return;
+        if (error.code !== '23505') throw new Error(`Supabase: ${error.message}`);
+      }
+      check(await sb.from('cards').update(patch).eq('id', id));
+    },
+
+    /** Remembers Telegram's file id of an uploaded pronunciation so it is not downloaded again. */
+    async saveAudioFileId(id, fileId) {
+      check(await sb.from('cards').update({ audio_file_id: String(fileId).slice(0, 200) }).eq('id', id));
     },
 
     async getAppState(key) {
