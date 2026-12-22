@@ -5,8 +5,8 @@ import { meanings, russianKey, russianSpelling, shown } from './merge.mjs';
 
 const MAIN_SHARE = 0.4; // a second meaning this strong (compared with the first) is shown on the card, too
 
-/** Search key: lower case, for Russian also е for ё. */
-export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase());
+/** Search key: lower case, plain apostrophe, for Russian also е for ё (the same as dictionaryKey in src/words.js). */
+export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase()).replace(/[’‘ʼ`´]/g, "'");
 
 function translationFields(ranked) {
   // The same word can arrive twice (as "freuen" and as "sich freuen").

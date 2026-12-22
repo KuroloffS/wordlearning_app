@@ -18,6 +18,50 @@ export function shown(lemma, { article, adj }) {
   return a ? `${a} ${word}` : word;
 }
 
+// Endings that decide even when they look like a noun: "Option" is not das Ion, "Lehrerschaft" not der Schaft.
+const CLEAR_ENDING = [
+  ['die', /(?:(?<!spr|schw)ung|heit|keit|schaft|ität|[ktsx]ion|(?:er|ist|og|ant|ent|eur|or|at)in)$/],
+  ['der', /(?:ismus|(?<!fr|[^aeiouyl]l)ist|ologe)$/],
+  ['das', /lein$/],
+];
+const OTHER_ENDING = [
+  ['die', /(?:erei|elei|enz|anz|ie|ik)$/],
+  ['das', /(?:chen|ment|tum)$/],
+  ['der', /ling$/],
+];
+
+/**
+ * Article of a noun that no source gives a gender for: that of its last part ("Waffeleis": das Eis), of its ending
+ * ("Bändigerin") or der for whoever or whatever does something ("Wassererwärmer": erwärmen). '' if none applies.
+ * @param {Map<string, Array<{ pos: string, article: string, name?: boolean }>>} german headwords with their entries
+ */
+export function articleByRule(lemma, german) {
+  if (!/^\p{Lu}\p{Ll}{4,}$/u.test(lemma)) return '';
+  const ending = (list) => list.find(([, re]) => re.test(lemma))?.[0];
+  const capital = (w) => w[0].toUpperCase() + w.slice(1);
+  const clear = ending(CLEAR_ENDING);
+  if (clear) return clear;
+  const nounsAt = (i) => (german.get(capital(lemma.slice(i))) ?? []).filter((e) => wordClass(e.pos) === 'n' && !e.name);
+  const isWord = (w) => w.length > 1 && (german.has(w.toLowerCase()) || german.has(capital(w)));
+  /** "Arbeits", "Sonnen", "Back": a word, with or without a linking letter, or the stem of a verb. */
+  const isPart = (w) => isWord(w) || ['s', 'es', 'n', 'en', 'er', 'e'].some((x) => w.endsWith(x) && isWord(w.slice(0, -x.length))) || isWord(`${w}en`) || isWord(`${w}e`);
+  for (let i = 2; i <= lemma.length - 3; i++) {
+    // "Beförderungsamt" has das Amt, not der Samt.
+    if (/(?:ung|heit|keit|schaft|ion|tät|ling|tum|ing)$/.test(lemma.slice(0, i)) && lemma[i] === 's' && lemma.length - i > 3 && nounsAt(i + 1).length) continue;
+    const nouns = nounsAt(i);
+    if (!nouns.length || (lemma.length - i < 6 && !isPart(lemma.slice(0, i)))) continue; // "Diktat" is not die Tat
+    if (nouns.length === 1 && /^(?:der|die|das)$/.test(nouns[0].article)) return nouns[0].article;
+    return ''; // "Musikband": der, die or das Band
+  }
+  const other = ending(OTHER_ENDING);
+  if (other) return other;
+  if (/er$/.test(lemma)) {
+    const verb = (w) => german.get(w)?.some((e) => wordClass(e.pos) === 'v');
+    for (let i = 0; i <= lemma.length - 6; i++) if (verb(`${lemma.slice(i, -1).toLowerCase()}n`)) return 'der';
+  }
+  return '';
+}
+
 const infinitive = (w) => /(?:ть|ти|чь|ться|тись|чься)$/.test(w);
 const adjective = (w) => /(?:ый|ий|ой|ая|яя|ое|ее|ые|ие)$/.test(w);
 
@@ -139,6 +183,7 @@ export function meanings(ranked, { maxMeanings = 6, maxWords = 3, floor = 0.1, s
  *   openRussian:      the same shape                                                          OpenRussian
  *   english:          [{ t, g, pos, de: [{ word, gender, sich }], ru: [{ word }] }]            en.wiktionary
  *   russianHeadwords: iterable of Russian headwords spelled with ё                             ru.wiktionary, OpenRussian
+ *   russianTitles:    Set of the Russian headwords of                                         ru.wiktionary
  *   russianKinds:     Map(russian key → Set('n' noun | 'v' verb | 'a' adjective | 'o' other)) OpenRussian
  *   zipf: { de: (word) => 0…8, ru: (word) => 0…8 }                                            word frequency
  * @returns {{ de: Map, ru: Map }} de: lemma → [{ cls, article, pos, parts, ranked }], ru: key → { word, own, ranked }
@@ -173,7 +218,7 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
   /** Today's dictionary form of a German word as some source spells it: "Schloß" → "Schloss". */
   const germanLemma = (word) => {
     const w = word.replace(/\s+/g, ' ').trim();
-    if (known(w)) return w;
+    if (!w || known(w)) return w;
     if (w.includes(' ')) return w.startsWith('sich ') && known(w.slice(5)) ? w.slice(5) : w;
     // "Schloß" is "Schloss", "letzter" is "letzte" — but "weniger" is not "wenig" and "Kinder" is not "Kind".
     const list = s.bases.get(w) ?? [];
@@ -209,8 +254,13 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     return page('r') && (gender === 'm' || (!gender && !/[ая]$/.test(russianWord))) ? `${lemma}r` : lemma;
   };
 
+  const isName = (russianWord) => /^\p{Lu}/u.test(russianWord);
+
   /** The homograph that evidence without its own article belongs to, and how well it fits (0…1). */
-  const pick = (list, { gender = '', cls = '', keys = [] } = {}) => {
+  const pick = (list, { gender = '', cls = '', keys = [], name = false } = {}) => {
+    // "Египет" is the country Ägypten, which has no article, not the entry "das Ägypten" ("das alte Ägypten").
+    const names = name ? list.filter((h) => h.name) : [];
+    if (names.length) return [names.find((h) => keys.some((k) => h.ballot.votes.has(k))) ?? names[0], 1];
     const ofClass = cls ? list.filter((h) => h.cls === cls || !h.parts.length) : list;
     const fit = ofClass.length ? 1 : 0.4;
     let found = ofClass.length ? ofClass : list;
@@ -219,44 +269,75 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     return [found.find((h) => keys.some((k) => h.ballot.votes.has(k))) ?? found[0], fit];
   };
 
-  const ru = new Map(); // russian key → { word, ballot, own }
+  const ru = new Map(); // russian key → { spellings: Map(word → evidence), ballot, own }
   const russian = (word) => {
     const key = keyOf(word);
     let r = ru.get(key);
-    if (!r) ru.set(key, (r = { word: careful(word), ballot: new Ballot(), own: false }));
+    if (!r) ru.set(key, (r = { spellings: new Map(), ballot: new Ballot(), own: false }));
     return r;
   };
-  /** Article of a noun without a page: the gender its source gives, or that of its last part ("Waffeleis": das Eis). */
-  const compounds = new Map();
-  const articleOf = (lemma, gender, russianWord) => {
-    if (gender) return { m: 'der ', f: 'die ', n: 'das ' }[gender] ?? '';
-    if (/^\p{Lu}/u.test(russianWord) || !/^\p{Lu}\p{Ll}{5,}$/u.test(lemma)) return '';
-    if (!compounds.has(lemma)) {
-      let found = '';
-      for (let i = 3; i <= lemma.length - 3 && !found; i++) {
-        const nouns = (s.german.get(lemma[i].toUpperCase() + lemma.slice(i + 1)) ?? []).filter((e) => wordClass(e.pos) === 'n' && !e.name);
-        if (nouns.length) found = nouns.length === 1 && /^(?:der|die|das)$/.test(nouns[0].article) ? `${nouns[0].article} ` : ' ';
-      }
-      compounds.set(lemma, found.trimStart());
+  /**
+   * The usual spelling: "версия", although one page writes "Версия"; the small letter when in doubt ("луна", "Луна").
+   * OpenRussian writes names with a small letter, too ("сибирь"), so it needs the page in the Russian Wiktionary.
+   */
+  const usual = ({ spellings }) => {
+    const evidence = ([w, sum]) => sum * (w !== w.toLowerCase() ? 1 : s.russianTitles.has(w) ? 2 : 0.5);
+    return [...spellings].sort((a, b) => evidence(b) - evidence(a))[0][0];
+  };
+  // Gender of the nouns that have no page in the German Wiktionary, according to the other sources.
+  const genders = new Map(); // lemma → { m, f, n }: how many entries say so
+  const countGender = (lemma, gender) => {
+    if (!gender || !lemma || known(lemma)) return;
+    if (!genders.has(lemma)) genders.set(lemma, { m: 0, f: 0, n: 0 });
+    genders.get(lemma)[gender]++;
+  };
+  for (const [title, homographs] of s.germanAtRussian) for (const hg of homographs) countGender(germanLemma(title), hg.gender);
+  for (const list of [s.russianAtRussian, s.russianAtGerman, s.openRussian]) {
+    for (const { s: senses } of list) for (const { words } of senses) for (const w of words) if (w.gender) countGender(germanLemma(tidyGerman(w.word)), w.gender);
+  }
+  for (const { de } of s.english) for (const w of de) if (w.gender) countGender(germanLemma(tidyGerman(w.word)), w.gender);
+  const guessed = new Map(); // lemma → how its article is found
+  /**
+   * Article of a noun without a page: "das Wachsen", "die Beziehungen", "die Rückleuchte". Names have none
+   * ("Petrowitsch"); rivers and the like, which do, have pages. null: not a dictionary form ("Genusses").
+   */
+  const articleOf = (lemma, russianWord) => {
+    let g = guessed.get(lemma);
+    if (!g) {
+      const nouns = (s.bases.get(lemma) ?? []).filter((x) => x.cls === 'n');
+      const count = genders.get(lemma);
+      let gender = count ? ['f', 'm', 'n'].sort((x, y) => count[y] - count[x])[0] : '';
+      // The Russian Wiktionary marks weak nouns ("der Falke") with an n for their endings.
+      if (gender === 'n' && /^(?!Ge).*[^e]e$/.test(lemma)) gender = 'm';
+      const verb = /n$/.test(lemma) && Boolean(s.german.get(lemma[0].toLowerCase() + lemma.slice(1))?.some((e) => wordClass(e.pos) === 'v'));
+      guessed.set(lemma, (g = {
+        genitive: nouns.length > 0 && nouns.every((x) => lemma === `${x.lemma}es`),
+        plural: nouns.length > 0,
+        verb,
+        neuter: gender === 'n',
+        article: lemma.includes(' ') ? '' : gender ? { m: 'der', f: 'die', n: 'das' }[gender] : articleByRule(lemma, s.german),
+      }));
     }
-    return compounds.get(lemma);
+    if (g.genitive) return null;
+    if (g.verb && (g.neuter || !g.plural || /(?:ость|[ео]?ние|ие|ство)$/.test(russianWord))) return 'das';
+    if (g.plural) return 'die';
+    return isName(russianWord) || /[сц]кий$/.test(russianWord) ? '' : g.article; // "петербургский": Petersburger
   };
   /** One piece of evidence that German `lemma` (homograph h) and Russian `word` translate each other. */
-  const vote = (lemma, h, word, source, weightDe, weightRu, group, { cap, sich = false, gender = '' } = {}) => {
+  const vote = (lemma, h, word, source, weightDe, weightRu, group, { cap, sich = false } = {}) => {
     // An article left over from "die [[Sowjetmacht]]", a grammar note given instead of a translation.
     if (/^(?:der|die|das|ein|eine|einen|sich|etw|jmd)$/.test(lemma) && !/^(?:который|тот|та|то|это|один|одна|одно|себя)$/.test(word)) return;
     if (/^\p{Ll}/u.test(lemma) && /(?:^| )(?:местоимение|частица|глагол|артикль|предлог|союз)$|^(?:суффикс|приставка|образует) /.test(word)) return;
     h.ballot.add(keyOf(word), careful(word), source, weightDe, group, cap);
     let headword = shown(lemma, h);
     if (!h.parts.length && /^\p{Lu}/u.test(lemma)) {
-      const nouns = (s.bases.get(lemma) ?? []).filter((b) => b.cls === 'n');
-      if (nouns.length && nouns.every((b) => lemma === `${b.lemma}es`)) return; // "Genusses"
-      const verb = /n$/.test(lemma) && s.german.get(lemma[0].toLowerCase() + lemma.slice(1))?.some((e) => wordClass(e.pos) === 'v');
-      if (verb && (gender === 'n' || !nouns.length || /(?:ость|[ео]?ние|ие|ство)$/.test(word))) headword = `das ${lemma}`; // "das Wachsen"
-      else if (nouns.length) headword = `die ${lemma}`; // a plural: "die Beziehungen"
-      else if (!lemma.includes(' ')) headword = articleOf(lemma, gender, word) + lemma;
+      const article = articleOf(lemma, word);
+      if (article === null) return;
+      if (article) headword = `${article} ${lemma}`;
     }
-    russian(word).ballot.add(headword, sich ? `sich ${lemma}` : headword, source, weightRu, group, cap);
+    const r = russian(word);
+    r.spellings.set(careful(word), (r.spellings.get(careful(word)) ?? 0) + weightRu);
+    r.ballot.add(headword, sich ? `sich ${lemma}` : headword, source, weightRu, group, cap);
   };
 
   // 1. de.wiktionary: Russian translations of German words, sense by sense.
@@ -302,9 +383,9 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
           const word = tidyGerman(text);
           if (!word) return;
           const lemma = adjectival(germanLemma(word), gender, t);
-          const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : '', keys: [keyOf(t)] });
+          const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : '', keys: [keyOf(t)], name: isName(t) });
           const f = weight * fit * senseFactor(k + 1) * placeFactor(i + 1);
-          vote(lemma, h, t, source, 0.7 * f, f, `${source}${t}|${k}`, { sich, gender });
+          vote(lemma, h, t, source, 0.7 * f, f, `${source}${t}|${k}`, { sich });
         });
       });
     }
@@ -318,26 +399,31 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
       const word = tidyGerman(text);
       if (!word) return;
       const lemma = adjectival(germanLemma(word), gender, words[0]?.word ?? '');
-      const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : (ENGLISH_CLASS[pos] ?? ''), keys: words.map((x) => keyOf(x.word)) });
+      const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : (ENGLISH_CLASS[pos] ?? ''), keys: words.map((x) => keyOf(x.word)), name: pos === 'Proper noun' });
       words.forEach((r, j) => {
         const f = 0.6 * fit * placeFactor(i + 1) * placeFactor(j + 1);
-        vote(lemma, h, r.word, 'enwikt', f, f, `e${t}|${g}`, { cap: 1, sich, gender });
+        vote(lemma, h, r.word, 'enwikt', f, f, `e${t}|${g}`, { cap: 1, sich });
       });
     });
   }
 
   for (const [lemma, list] of heads) {
-    for (const h of list) h.ranked = h.ballot.ranked((v) => (1 + commonDe * (s.zipf.ru(v.word) - 4)) * classFit(h.cls, h.pos, v.word));
+    for (const h of list) {
+      h.ranked = h.ballot.ranked((v) => (1 + commonDe * (s.zipf.ru(v.word) - 4)) * classFit(h.cls, h.pos, v.word));
+      if (!h.parts.length && h.cls === 'n' && h.ranked.length) h.article = articleOf(lemma, h.ranked[0].word) ?? '';
+    }
   }
   const back = new Map();
   for (const [key, r] of ru) {
+    if (!r.spellings.size) continue; // no translation
+    const word = usual(r);
     const kinds = s.russianKinds.get(russianKey(key));
     const ranked = r.ballot.ranked((v) => {
       const bare = v.word.replace(/^(?:der|die|das|sich) /, '');
       const usable = bare.endsWith('-') ? 0.4 : known(bare) || bare.includes(' ') || s.bases.has(bare) ? 1 : 0.6;
-      return (1 + commonRu * (s.zipf.de(bare) - 4)) * usable * germanFit(r.word, kinds, bare, s.german);
+      return (1 + commonRu * (s.zipf.de(bare) - 4)) * usable * germanFit(word, kinds, bare, s.german);
     });
-    if (ranked.length) back.set(key, { word: r.word, own: r.own, ranked });
+    if (ranked.length) back.set(key, { word, own: r.own, ranked });
   }
 
   // A good translation also works the other way round: "боевик" is a poor answer for "Attraktion", because

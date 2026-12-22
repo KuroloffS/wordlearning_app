@@ -1,6 +1,7 @@
 // Streams the articles of a MediaWiki dump (…-pages-articles.xml.bz2) without unpacking it to disk.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 
 const ENTITIES = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&#039;': "'", '&amp;': '&' };
 export const unescapeXml = (s) => s.replace(/&(?:lt|gt|quot|apos|#039|amp);/g, (m) => ENTITIES[m]);
@@ -39,4 +40,16 @@ export async function* pages(file) {
   }
   const [code] = await closed;
   if (code) throw new Error(`${command} exited with code ${code}`);
+}
+
+/** Yields only the lines of the unpacked dump that match the pattern (grep -E): much faster for a very large dump. */
+export async function* matchingLines(file, pattern) {
+  const [command, args] = unpacker(file);
+  const unpack = spawn(command, args, { stdio: ['ignore', 'pipe', 'inherit'] });
+  const grep = spawn('grep', ['-aE', pattern], { stdio: [unpack.stdout, 'pipe', 'inherit'] });
+  const closed = Promise.all([once(unpack, 'close'), once(grep, 'close')]);
+  closed.catch(() => {});
+  unpack.stdout.destroy(); // grep has its own handle
+  yield* createInterface({ input: grep.stdout, crlfDelay: Infinity });
+  for (const [code] of await closed) if (code) throw new Error(`Unpacking ${file} failed (exit code ${code})`);
 }

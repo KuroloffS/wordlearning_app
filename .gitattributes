@@ -1,0 +1,2 @@
+supabase/functions/telegram-bot/lib/** linguist-generated
+supabase/dictionary/*.tsv linguist-generated -diff

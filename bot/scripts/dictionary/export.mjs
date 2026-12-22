@@ -1,0 +1,54 @@
+// Writes the dictionary rows as text files that the database loads (supabase/dictionary/load.sql).
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+
+/** One line per entry, values separated by tabs, in the column order of public.dictionary. */
+export const COLUMNS = ['id', 'lang', 'key', 'lemma', 'article', 'cls', 'ipa', 'audio', 'tr', 'main', 'weight', 'forms'];
+
+/** Wikimedia Commons file name → "7e/De-Haus.ogg" (the folder is part of the address, see audioUrl in src/words.js). */
+export function commonsPath(file) {
+  if (!file) return '';
+  const name = (file[0].toUpperCase() + file.slice(1)).replace(/ /g, '_');
+  return `${createHash('md5').update(name).digest('hex').slice(0, 2)}/${name}`;
+}
+
+/**
+ * Gives every row a number that stays the same when the dictionary is built again: buttons in old chat messages refer to
+ * it. 31 bits of the entry's MD5; when two entries collide, the more common one keeps the number.
+ */
+export function assignIds(rows) {
+  const taken = new Set();
+  for (const r of rows) {
+    let id = createHash('md5').update([r.lang, r.cls, r.article.split('/')[0], r.lemma].join('|')).digest().readUInt32BE(0) >>> 1;
+    while (taken.has(id)) id = (id + 1) % 2 ** 31;
+    taken.add(id);
+    r.id = id;
+  }
+  return rows;
+}
+
+export function exportRows(rows, lang, dir, { maxBytes = 6_000_000 } = {}) {
+  const list = assignIds([...rows].sort((a, b) => b.weight - a.weight || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.lemma < b.lemma ? -1 : 1)));
+  const files = [];
+  let part = [];
+  let bytes = 0;
+  const finish = () => {
+    if (part.length) files.push(part.join('\n') + '\n');
+    part = [];
+    bytes = 0;
+  };
+  for (const r of list) {
+    const values = { ...r, ipa: r.ipa ? `[${r.ipa}]` : '', audio: commonsPath(r.audio), forms: [...new Set([r.key, ...r.forms])].join('|') };
+    const line = COLUMNS.map((c) => String(values[c])).join('\t');
+    if (/[\n\r\\]/.test(line) || line.split('\t').length !== COLUMNS.length) throw new Error(`Cannot export "${r.lemma}"`);
+    const size = Buffer.byteLength(line) + 1;
+    if (bytes + size > maxBytes) finish();
+    part.push(line);
+    bytes += size;
+  }
+  finish();
+  mkdirSync(dir, { recursive: true });
+  for (const f of readdirSync(dir)) if (new RegExp(`^${lang}\\.\\d+\\.tsv$`).test(f)) rmSync(`${dir}/${f}`);
+  files.forEach((text, i) => writeFileSync(`${dir}/${lang}.${i + 1}.tsv`, text));
+  return files.length;
+}

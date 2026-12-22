@@ -39,7 +39,8 @@ export function applyReviewed(rows, text, lang, zipf) {
   const list = parseReviewed(text);
   const heads = new Set(list.map((e) => e.head));
   for (const e of list) {
-    const [, article = '', lemma] = lang === 'de' ? e.head.match(/^(?:(der|die|das) )?(.+)$/) : [null, '', e.head];
+    // "das Haus", but not "das heißt" or "die ganze Zeit".
+    const [, article = '', lemma] = lang === 'de' ? e.head.match(/^(?:(der|die|das) (?=\p{Lu}))?(.+)$/u) : [null, '', e.head];
     const key = keyOf(lemma, lang);
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
     // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.
@@ -53,7 +54,7 @@ export function applyReviewed(rows, text, lang, zipf) {
     }
     if (!row || removed.has(row)) {
       const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article));
-      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || 'o', ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])] };
+      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])] };
       rows.push(row);
       byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);
     } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a !== article)].join('/');
@@ -61,8 +62,9 @@ export function applyReviewed(rows, text, lang, zipf) {
     if (article) row.cls = 'n';
     if (!row.weight) row.weight = weigh(1.5, zipf(lemma)); // the dictionaries had no translation
     if (e.first) {
-      const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight)));
-      row.weight = Math.max(row.weight, Number((top * 8).toPrecision(3)));
+      // A noun and a verb need a wide gap: the capital letter of the typed word counts, too (rankRows in src/words.js).
+      const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight * (lang === 'de' && (r.cls === 'n') === (row.cls === 'n') ? 2 : 8))));
+      row.weight = Math.max(row.weight, Number(top.toPrecision(3)));
     } else if (e.last) row.weight = Number((row.weight * 0.01).toPrecision(3));
   }
   return rows.filter((r) => !removed.has(r));
