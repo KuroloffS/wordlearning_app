@@ -1,0 +1,62 @@
+// Applies the hand-checked translations (reviewed.de.txt, reviewed.ru.txt) to the dictionary rows.
+import { readFileSync } from 'node:fs';
+import { keyOf, weigh } from './rows.mjs';
+
+/** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 } */
+export function parseMeanings(text) {
+  const [card, rest = ''] = text.split('|').map((x) => x.trim());
+  const split = (x) => x.split(';').map((m) => m.trim()).filter(Boolean);
+  return { tr: [...split(card), ...split(rest)].join('; '), main: split(card).length };
+}
+
+export function parseReviewed(text) {
+  const out = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/^#.*$/, '').trim();
+    if (!line) continue;
+    const m = line.match(/^(?:([vo]):)?(.+?) = (.*?)(?:\s+([!?]))?$/);
+    if (!m) throw new Error(`Cannot read the line "${line}"`);
+    const [, cls = '', head, value, place = ''] = m;
+    out.push({ cls, head: head.trim(), remove: value.trim() === '-', first: place === '!', last: place === '?', ...parseMeanings(value.trim()) });
+  }
+  return out;
+}
+
+/** Changes `rows` in place; words that are missing are added, `zipf` tells how common they are. Returns the new list. */
+export function applyReviewed(rows, text, lang, zipf) {
+  const index = new Map();
+  const id = (article, lemma) => `${article}|${lemma}`;
+  for (const r of rows) {
+    const k = id(r.article.split('/')[0], r.lemma);
+    index.has(k) ? index.get(k).push(r) : index.set(k, [r]);
+  }
+  const removed = new Set();
+  const byKey = new Map();
+  for (const r of rows) byKey.has(r.key) ? byKey.get(r.key).push(r) : byKey.set(r.key, [r]);
+  for (const e of parseReviewed(text)) {
+    const [, article = '', lemma] = lang === 'de' ? e.head.match(/^(?:(der|die|das) )?(.+)$/) : [null, '', e.head];
+    const key = keyOf(lemma, lang);
+    let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
+    // An entry whose usual article differs from the first one listed: "der Meter" for "das/der Meter".
+    if (!found.length && article) found = (byKey.get(key) ?? []).filter((r) => r.lemma === lemma && r.article.split('/').includes(article));
+    let row = found.sort((a, b) => b.weight - a.weight)[0];
+    if (e.remove) {
+      for (const r of found) if (!article || r.article.split('/')[0] === article) removed.add(r);
+      continue;
+    }
+    if (!row || removed.has(row)) {
+      const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article));
+      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || 'o', ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? weigh(1.5, zipf(lemma)), forms: [...(like?.forms ?? [])] };
+      rows.push(row);
+      byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);
+    } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a !== article)].join('/');
+    Object.assign(row, { tr: e.tr, main: e.main, checked: true });
+    if (e.first) {
+      const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight)));
+      row.weight = Math.max(row.weight, Number((top * 8).toPrecision(3)));
+    } else if (e.last) row.weight = Number((row.weight * 0.01).toPrecision(3));
+  }
+  return rows.filter((r) => !removed.has(r));
+}
+
+export const readReviewed = (lang) => readFileSync(new URL(`./reviewed.${lang}.txt`, import.meta.url), 'utf8');
