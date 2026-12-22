@@ -14,7 +14,8 @@ export function commonsPath(file) {
 
 /**
  * Gives every row a number that stays the same when the dictionary is built again: buttons in old chat messages refer to
- * it. 31 bits of the entry's MD5; when two entries collide, the more common one keeps the number.
+ * it. 31 bits of the entry's MD5; when two entries collide, the more common one keeps the number. Russian entries have
+ * negative numbers, because the two languages are built apart from each other.
  */
 export function assignIds(rows) {
   const taken = new Set();
@@ -22,7 +23,7 @@ export function assignIds(rows) {
     let id = createHash('md5').update([r.lang, r.cls, r.article.split('/')[0], r.lemma].join('|')).digest().readUInt32BE(0) >>> 1;
     while (taken.has(id)) id = (id + 1) % 2 ** 31;
     taken.add(id);
-    r.id = id;
+    r.id = r.lang === 'ru' ? -1 - id : id;
   }
   return rows;
 }
