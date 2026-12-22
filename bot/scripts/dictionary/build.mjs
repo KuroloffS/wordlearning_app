@@ -8,7 +8,7 @@ import { cardTranslation, dictionaryKeys, rankRows } from '../../src/words.js';
 import { exportRows } from './export.mjs';
 import { merge } from './merge.mjs';
 import { applyReviewed, readReviewed } from './review.mjs';
-import { addProposedForms, germanRows, proposeRussianForms, russianRows } from './rows.mjs';
+import { addProposedForms, germanRows, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
 import { loadSources } from './sources.mjs';
 
 /** All rows of one language, 'de' (German words with Russian translations) or 'ru'. */
@@ -19,8 +19,9 @@ export function buildRows(s, lang) {
     lang === 'de'
       ? germanRows(merged.de, s.bases, { zipf, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase })
       : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords });
-  rows = applyReviewed(rows, readReviewed(lang), lang, zipf);
-  if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, zipf);
+  rows = applyReviewed(rows, readReviewed(lang), lang, zipf, lang === 'de' ? s.letterCase : undefined);
+  if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, zipf);
+  else proposeGermanForms(rows, zipf);
   addProposedForms(rows);
   return rows;
 }

@@ -4,6 +4,7 @@ import { GERMAN_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
 import { keyOf, weigh } from './rows.mjs';
 
 const KNOWN_FORMS = { de: GERMAN_FORMS, ru: RUSSIAN_FORMS };
+const plain = (w) => w.toLowerCase().replace(/\s*[!?]+$/, '');
 
 /** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 } */
 export function parseMeanings(text) {
@@ -25,8 +26,15 @@ export function parseReviewed(text) {
   return out;
 }
 
-/** Changes `rows` in place; words that are missing are added, `zipf` tells how common they are. Returns the new list. */
-export function applyReviewed(rows, text, lang, zipf) {
+/**
+ * Changes `rows` in place and returns the new list. Words that are missing are added; `zipf` tells how common they are,
+ * `letterCase` how often as a noun: most of the time "grünen" is a form of grün and not the party "die Grünen".
+ */
+export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0]) {
+  const frequency = (lemma, noun) => {
+    const [capital, small] = lemma.includes(' ') ? [0, 0] : letterCase(keyOf(lemma, lang));
+    return capital + small ? Math.max(0, zipf(lemma) + 2 * Math.log10(((noun ? capital : small) + 0.3) / (capital + small + 0.6))) : zipf(lemma);
+  };
   const index = new Map();
   const id = (article, lemma) => `${article}|${lemma}`;
   for (const r of rows) {
@@ -46,8 +54,8 @@ export function applyReviewed(rows, text, lang, zipf) {
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
     // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.
     if (!found.length && article) found = (byKey.get(key) ?? []).filter((r) => r.lemma === lemma && (r.article ? r.article.split('/').includes(article) : r.cls === 'n' || /^\p{Lu}{2}/u.test(lemma)));
-    // "ТВ" corrects the entry "тв", unless the list has a line for that, too ("Вена", "вена").
-    if (!found.length && !article && !e.remove) found = (byKey.get(key) ?? []).filter((r) => !r.article && !r.checked && !heads.has(r.lemma) && r.lemma.toLowerCase() === lemma.toLowerCase() && !removed.has(r));
+    // "ТВ" corrects the entry "тв" and "в чём дело?" the entry without the mark, unless the list has a line for that, too ("Вена", "вена").
+    if (!found.length && !article && !e.remove) found = (byKey.get(key) ?? []).filter((r) => !r.article && !r.checked && !heads.has(r.lemma) && plain(r.lemma) === plain(lemma) && !removed.has(r));
     let row = found.sort((a, b) => b.weight - a.weight)[0];
     if (e.remove) {
       for (const r of found) if (!article || r.article.split('/')[0] === article) removed.add(r);
@@ -58,10 +66,10 @@ export function applyReviewed(rows, text, lang, zipf) {
       row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])] };
       rows.push(row);
       byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);
-    } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a !== article)].join('/');
+    } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a && a !== article)].join('/');
     Object.assign(row, { lemma, tr: e.tr, main: e.main, checked: true });
     if (article) row.cls = 'n';
-    if (!row.weight) row.weight = weigh(1.5, zipf(lemma)); // the dictionaries had no translation
+    if (!row.weight) row.weight = weigh(1.5, frequency(lemma, row.cls === 'n')); // the dictionaries had no translation
     if (e.first) {
       // A noun and a verb need a wide gap: the capital letter of the typed word counts, too (rankRows in src/words.js).
       const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight * (lang === 'de' && (r.cls === 'n') === (row.cls === 'n') ? 2 : 8))));

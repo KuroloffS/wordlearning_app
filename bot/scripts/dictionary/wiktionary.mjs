@@ -182,7 +182,7 @@ export function parseGermanPage(title, wikitext) {
       article,
       ...(kinds.some((k) => /^(?:Vorname|Nachname|Toponym|Eigenname|Straßenname)$/.test(k)) ? { name: true } : {}),
       ...(/\{\{Deutsch adjektivisch Übersicht|\{\{adjektivische Deklination\}\}/.test(section) ? { adj: true } : {}),
-      ipa: section.match(/\{\{Lautschrift\|([^}|]+)\}\}/)?.[1]?.trim() ?? '',
+      ipa: section.match(/\{\{Lautschrift\|\s*(?!…?\s*\}|\.{3}\s*\})([^}|]+)\}\}/)?.[1]?.trim() ?? '', // "…": still missing
       audio: section.match(/\{\{Audio\|([^}|]+?\.(?:ogg|oga|opus|wav|mp3|flac))\s*[|}]/i)?.[1]?.trim() ?? '',
       senses: germanSenses(section),
       tr,

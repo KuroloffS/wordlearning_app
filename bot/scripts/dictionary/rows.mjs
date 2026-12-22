@@ -5,8 +5,8 @@ import { meanings, russianKey, russianSpelling, shown } from './merge.mjs';
 
 const MAIN_SHARE = 0.4; // a second meaning this strong (compared with the first) is shown on the card, too
 
-/** Search key: lower case, plain apostrophe, for Russian also е for ё (the same as dictionaryKey in src/words.js). */
-export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase()).replace(/[’‘ʼ`´]/g, "'");
+/** Search key: small letters, plain apostrophe, no "!" or "?" at the end, for Russian also е for ё (like dictionaryKey in src/words.js). */
+export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase().replace(/(?<=\S)\s*[!?]+$/, '')).replace(/[’‘ʼ`´]/g, "'");
 
 /** Leaves out words that say the same as an earlier one: "привет!" after "привет", "Englisch" next to "das Englisch". */
 function withoutRepeats(list, name) {
@@ -215,11 +215,13 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
 }
 
 /**
- * Proposes forms by rule (`more`), as far as they occur in texts: participles, gerunds and comparatives ("говоря",
- * "сложнее"), the passive with -ся ("используется"), and the cases of words that no list declines ("Олега").
+ * Proposes more forms (`more`), as far as they occur in texts: what the lists leave out ("езды"), participles, gerunds
+ * and comparatives ("говоря", "сложнее"), the passive with -ся ("используется"), and the cases of words that no list
+ * declines ("Олега").
  * @param {Array<{ word: string, given: string[], derived: string[], passive: string[] }>} forms from readOpenRussian()
+ * @param {Map<string, string[]>} listed forms by key, from lemmas.py
  */
-export function proposeRussianForms(rows, forms, zipf) {
+export function proposeRussianForms(rows, forms, listed, zipf) {
   const table = new Map();
   for (const f of forms) {
     const key = russianKey(f.word);
@@ -232,7 +234,7 @@ export function proposeRussianForms(rows, forms, zipf) {
   for (const r of rows) {
     if (/[^а-я-]/.test(r.key) || r.key.length < 3) continue; // phrases, Latin letters
     const known = table.get(r.key);
-    const more = [...(known?.derived ?? [])];
+    const more = [...(listed.get(r.key) ?? []), ...(known?.derived ?? [])];
     if (known && !keys.has(`${r.key}ся`)) more.push(...known.passive);
     if (!r.forms.length) {
       const verb = r.key.match(/^(.+(?:ть|ти|чь))с[ья]$/)?.[1];
@@ -249,6 +251,35 @@ export function proposeRussianForms(rows, forms, zipf) {
       }
     }
     r.more = [...new Set(more.map(russianKey))].filter((f) => f.length > 3 && zipf(f));
+  }
+}
+
+const PLURAL = [
+  [/(?:ung|heit|keit|schaft|ion|tät|ik|ur|enz|anz|frau|erei|elei|ie)$/, 'en n'],
+  [/(?:er|ist|og|ant|ent|eur|or|at)in$/, 'nen'],
+  [/(?:chen|lein)$/, 's'],
+  [/e[rln]$/, 's n'],
+  [/e$/, 'n s'],
+  [/./, 's es e en er n'],
+];
+
+/**
+ * Proposes forms for German nouns that no source declines: compounds follow their last part ("Rückschlüsse" like
+ * "Schlüsse"), other nouns their ending ("Platzierungen").
+ */
+export function proposeGermanForms(rows, zipf) {
+  const declined = (r) => r.cls === 'n' && r.article && !/[ .-]/.test(r.key) && r.forms.length > 1;
+  const nouns = new Map(); // key → nouns with their forms
+  for (const r of rows) if (declined(r)) nouns.set(r.key, [...(nouns.get(r.key) ?? []), r]);
+  for (const r of rows) {
+    if (r.cls !== 'n' || !r.article || /[ .]/.test(r.key) || r.forms.length > 1) continue;
+    let more = [];
+    for (let i = 2; i <= r.key.length - 3 && !more.length; i++) {
+      const last = nouns.get(r.key.slice(i))?.find((n) => n.article === r.article);
+      if (last) more = last.forms.map((f) => r.key.slice(0, i) + f);
+    }
+    if (!more.length) more = PLURAL.find(([ending]) => ending.test(r.key))[1].split(' ').map((x) => r.key + x);
+    r.more = [...(r.more ?? []), ...more.filter(zipf)];
   }
 }
 

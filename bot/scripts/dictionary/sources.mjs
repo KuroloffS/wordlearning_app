@@ -5,7 +5,7 @@ import { russianKey } from './merge.mjs';
 import { readOpenRussian } from './openrussian.mjs';
 
 /**
- * @param {string} work folder with the results of extract.mjs and frequencies.py
+ * @param {string} work folder with the results of extract.mjs, frequencies.py and lemmas.py
  * @param {string} openRussianDir a clone of github.com/Badestrand/russian-dictionary
  */
 export function loadSources(work, openRussianDir) {
@@ -24,6 +24,11 @@ export function loadSources(work, openRussianDir) {
     if (!russianKinds.has(key)) russianKinds.set(key, new Set());
     russianKinds.get(key).add(kind);
   }
+  const moreRussianForms = new Map(); // key → other forms of the word that occur in texts
+  for (const [word, list] of Object.entries(JSON.parse(readFileSync(`${work}/forms.ru.json`, 'utf8')))) {
+    const key = russianKey(word);
+    moreRussianForms.set(key, [...(moreRussianForms.get(key) ?? []), ...list]);
+  }
   const capitals = new Map(Object.entries(JSON.parse(readFileSync(`${work}/capitals.json`, 'utf8'))));
   return {
     german,
@@ -34,6 +39,7 @@ export function loadSources(work, openRussianDir) {
     english: lines('english'),
     openRussian: openRussian.list,
     openRussianForms: openRussian.forms,
+    moreRussianForms,
     russianKinds,
     russianHeadwords: [...russian.map((o) => o.t), ...openRussian.list.map((o) => o.t)],
     russianTitles: new Set(russian.map((o) => o.t)),

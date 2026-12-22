@@ -1,7 +1,8 @@
 // Merges what the dictionaries say about a word and ranks the translations: a translation counts more the more
 // sources agree on it, the earlier the sense is listed, and the more common the word is.
 
-export const russianKey = (w) => w.toLowerCase().replace(/ё/g, 'е');
+/** Search key: small letters, е for ё, without the mark at the end of "как дела?" (the same as dictionaryKey in src/words.js). */
+export const russianKey = (w) => w.toLowerCase().replace(/ё/g, 'е').replace(/(?<=\S)\s*[!?]+$/, '');
 const GENDER_OF = { der: 'm', die: 'f', das: 'n' };
 
 /** Word class used to keep homographs apart: noun, verb, other. */
@@ -169,7 +170,7 @@ export function tidyRussian(text) {
       .replace(LABEL, '')
       .replace(/(?<=\S) (?:и т\. ?[пд]|тж\. перен)\.?$/, '')
       .replace(/\s*(?:\.{3}|…)\s*/g, ' … ')
-      .replace(/\s+[!?]+$/, '')
+      .replace(/\s+[!?]+$|(?<=^[\p{L}-]+)[!?]+$/u, '')
       .replace(/^ … | … $/g, '')
       .replace(/(?<=[\p{L}.])[,;:]+\s*$/u, '')
       .replace(/^т\. ?е\.?$/, 'т. е.')
@@ -517,16 +518,24 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     }
   }
   const back = new Map();
+  const isGermanName = (w) => known(w) && s.german.get(w).every((e) => e.name);
   for (const [key, r] of ru) {
     if (!r.spellings.size) continue; // no translation
-    const word = usual(r);
+    let word = usual(r);
     const kinds = s.russianKinds.get(russianKey(key));
     const ranked = r.ballot.ranked((v) => {
       const bare = v.word.replace(/^(?:der|die|das|sich) /, '');
-      const usable = bare.endsWith('-') ? 0.4 : known(bare) || bare.includes(' ') || s.bases.has(bare) ? 1 : 0.6;
-      return (1 + commonRu * (s.zipf.de(bare) - 4)) * usable * germanFit(word, kinds, bare, s.german);
+      const phrase = bare.includes(' ') && !word.includes(' ') && !known(bare);
+      // Explanations come after proper translations ("Rat der Stadt" after "der Stadtrat"), and so do names: бонна is
+      // a nursemaid, not Bonn. But "nach oben" and "in der Nähe" are what people say.
+      const explains = phrase && /\p{Lu}/u.test(bare) && !/^(?:von|nach|zu[mr]?|in|i[mn]s?|a[mn]s?|auf|aus|bei|beim|für|mit|um|unter|über|vor|ohne|so|es|man) /.test(bare);
+      const usable = bare.endsWith('-') ? 0.4 : explains ? 0.6 : known(bare) || bare.includes(' ') || s.bases.has(bare) ? 1 : 0.6;
+      const fit = !isName(word) && isGermanName(bare) ? 0.5 : germanFit(word, kinds, bare, s.german);
+      return (1 + commonRu * (Math.min(phrase ? 4.5 : 8, s.zipf.de(bare)) - 4)) * usable * fit;
     });
-    if (ranked.length) back.set(key, { word, own: r.own, ranked });
+    if (!ranked.length) continue;
+    if (isGermanName(ranked[0].word)) word = [...r.spellings.keys()].find(isName) ?? word; // "палестина" is Palästina
+    back.set(key, { word, own: r.own, ranked });
   }
 
   // A good translation also works the other way round: "боевик" is a poor answer for "Attraktion", because
