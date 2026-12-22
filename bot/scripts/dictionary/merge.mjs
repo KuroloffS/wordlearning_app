@@ -12,10 +12,50 @@ export const wordClass = (pos) =>
  * How a German headword is shown: "das Haus", "die Leute", "gehen". Nouns declined like adjectives are listed
  * without article ("Jugendlicher") and shown with it: "der Jugendliche".
  */
-export function shown(lemma, { article, adj }) {
+export function shown(lemma, { article, adj, phrase }) {
   const a = article.split('/')[0];
-  const word = adj && ((a === 'der' && /er$/.test(lemma)) || (a === 'das' && /es$/.test(lemma))) ? lemma.slice(0, -1) : lemma;
+  const single = !lemma.includes(' ');
+  const word = single && adj && ((a === 'der' && /er$/.test(lemma)) || (a === 'das' && /es$/.test(lemma))) ? lemma.slice(0, -1) : (phrase ?? lemma);
   return a ? `${a} ${word}` : word;
+}
+
+/** "Große", "italienischer", "zweites" */
+const isAdjectiveForm = (word, { german, bases }) => {
+  const w = word.toLowerCase();
+  return /(?:isch|end)e[nrs]?$/.test(w) || (bases.get(w) ?? []).some((b) => b.cls === 'o') || (german.get(w.replace(/e[nrs]?$/, '')) ?? []).some((e) => e.pos === 'Adjektiv');
+};
+
+/**
+ * Terms of an adjective and a noun are listed without article, too: "Naher Osten" is "der Nahe Osten", "Rotes Kreuz"
+ * "das Rote Kreuz" and "Gelbe Seiten" "die Gelben Seiten". Returns { article, phrase } or null if nothing changes.
+ * @param {string[]} forms inflected forms of the term
+ */
+export function withAdjectives(lemma, article, forms, { german, bases }) {
+  const words = lemma.split(' ');
+  if (words.length < 2 || !article) return null;
+  const nounEntries = (w) => (german.get(w) ?? []).filter((e) => wordClass(e.pos) === 'n');
+  if (/^\p{Lu}\p{L}+ (?:der|die) \p{Lu}/u.test(lemma)) {
+    const first = nounEntries(words[0]);
+    if (first.length && first.every((e) => e.name)) return { article: '', phrase: lemma }; // "Karl der Große"
+  }
+  const noun = words.findIndex((w, i) => i > 0 && /^\p{Lu}/u.test(w) && !words.slice(0, i).some((x) => !/e[rs]?$/.test(x) || !isAdjectiveForm(x, { german, bases })) && (nounEntries(w).length || bases.has(w) || (article === 'die' && /en$/.test(w))));
+  if (noun > 0 && words.slice(0, noun).every((w) => /e$/.test(w))) {
+    const singular = nounEntries(words[noun]);
+    // "Staaten" only occurs as a form of Staat; "Gewässer" is a neuter noun, so with "die" it is the plural, and so is
+    // every noun in -en ("Kleine Antillen").
+    const plural = (article === 'die' && /en$/.test(words[noun])) || (singular.length ? article === 'die' && singular.every((e) => e.article && !/die/.test(e.article)) : bases.get(words[noun]).some((b) => b.cls === 'n'));
+    if (plural) return { article: 'die', phrase: words.map((w, i) => (i < noun ? `${w}n` : w)).join(' ') };
+  }
+  const known = new Set(forms.map((f) => f.toLowerCase()));
+  const end = { der: /er$/, das: /es$/ }[article.split('/')[0]];
+  for (let n = words.length; end && n > 0; n--) {
+    if (!words.slice(0, n).every((w) => end.test(w))) continue;
+    const phrase = words.map((w, i) => (i < n ? w.slice(0, -1) : w)).join(' ');
+    // Some tables leave out the form after "der" or "das", some pages have no table at all.
+    const others = `${words.slice(0, n).map((w) => `${w.slice(0, -1)}n`).join(' ')} `.toLowerCase();
+    if (known.has(phrase.toLowerCase()) || (n < words.length && [...known].some((f) => f.startsWith(others))) || (!known.size && n === noun)) return { article, phrase };
+  }
+  return null;
 }
 
 // Endings that decide even when they look like a noun: "Option" is not das Ion, "Lehrerschaft" not der Schaft.
@@ -98,6 +138,48 @@ const OLD_SPELLING = [
   [/((?:m|k|schl)ü)ß(?=t|te|l|chen)/giu, '$1ss'],
 ];
 
+const HIDDEN = /[\u00ad\u200b-\u200f\u2060\ufeff]/g; // soft hyphens and the like, copied from web pages
+const LOOKALIKE = { a: 'а', á: 'а', e: 'е', é: 'е', ë: 'ё', o: 'о', ó: 'о', p: 'р', c: 'с', x: 'х', y: 'у', ý: 'у', A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
+const LABEL = /^(?:(?:спорт|разг|неформ|техн|перен|религ|устар?|уст|пренебр|почт|собир|неисч|исч|регион|сельскохоз|полигр|мануф|унич|уничиж|шутл|тж|австр|маркет|диал|геол|простонар|ю\.-нем|от собств|имя собств|в разн\. знач)\.:?\s*)+(?=\S)/i;
+
+/** "поле (для гольфа)" → "поле для гольфа", but "мириться (с чем-либо)" → "мириться" and "положиться (на)" → "положиться". */
+const unbracket = (text) =>
+  text.replace(/^\(одна\) /, '').replace(/(^|\s)\(([^()]*)\)(?=\s|$)/g, (_, space, note) => {
+    const words = note.split(/[,/]/)[0].trim();
+    return /^[а-яё -]{4,}$/.test(words) && !/^(?:об?|про) |-(?:либо|нибудь|л|н)(?!\p{L})/u.test(words) && !/^\p{Lu}/u.test(text) ? `${space}${words}` : space;
+  });
+
+/**
+ * Tidies a Russian translation: "глиобластóма" (with a Latin ó) → "глиобластома", "разг. сдача" → "сдача",
+ * "(живое) существо" → "живое существо". '' for literal translations ("букв. кошка в мешке"), notes and leftovers of markup.
+ */
+export function tidyRussian(text) {
+  let w = text;
+  if (!/^[а-яё -]+$/i.test(w)) {
+    w = w
+      .replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Number(n)))
+      .replace(HIDDEN, '')
+      .normalize('NFC')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/(?<=[а-яё])[a-zëéóáý]|[a-zëéóáý](?=[а-яё])/gi, (c) => LOOKALIKE[c] ?? c)
+      .replace(/^([^:]+): (?:мужское|женское) имя$/, '$1')
+      .replace(/''|_/g, ' ');
+    w = unbracket(w)
+      .replace(/\([^()]*(?:\)|$)/g, ' ')
+      .replace(LABEL, '')
+      .replace(/(?<=\S) (?:и т\. ?[пд]|тж\. перен)\.?$/, '')
+      .replace(/\s*(?:\.{3}|…)\s*/g, ' … ')
+      .replace(/\s+[!?]+$/, '')
+      .replace(/^ … | … $/g, '')
+      .replace(/(?<=[\p{L}.])[,;:]+\s*$/u, '')
+      .replace(/^т\. ?е\.?$/, 'т. е.')
+      .trim();
+    if (/^(?:букв|дословно|употр)|^\d\)|[a-z:=<>{}[\]|~≈*→#&@$₽¹()\\]/i.test(w) || !/\p{L}|\d/u.test(w)) return '';
+  }
+  if (/^(?:разг|не?исч|возв|мн\. ч|ср\. р)$/i.test(w)) return '';
+  return w.replace(/\s+/g, ' ').trim();
+}
+
 /** "Schluß" → "Schluss" */
 export const newSpelling = (text) => (text.includes('ß') ? OLD_SPELLING.reduce((t, [re, to]) => t.replace(re, to), text) : text);
 
@@ -106,16 +188,16 @@ export const newSpelling = (text) => (text.includes('ß') ? OLD_SPELLING.reduce(
  * '' for endings ("-ung"), grammar notes ("mit + D") and words torn apart by stress marks ("Fl a sche", "Wasser s").
  */
 export function tidyGerman(text) {
-  const w = newSpelling(text.replace(/ẞ/g, 'ß'))
+  const w = newSpelling(text.replace(HIDDEN, '').replace(/ẞ/g, 'ß'))
     .replace(/\((sich)\)/g, '$1')
     .replace(/\([^()]*\)/g, ' ')
     .replace(/\s*(?:\.{3}|…)\s*/g, ' … ')
     .replace(/\s+/g, ' ')
     .replace(/^auf (\p{Lu}[\p{L}-]+) bezogen$/u, '$1-') // "auf Kursk bezogen" explains курский
     .replace(/^ ?… | …? ?$/g, '')
-    .replace(/(?<=\p{L})[!?]+$/u, '')
+    .replace(/(?<=\p{L}) ?[!?]+$/u, '')
     .trim();
-  if (!w || w === 's' || /^-|[+/=()]|\bj-?m[dn]?\b|\bj-[mn]\b/.test(w)) return '';
+  if (!w || w === 's' || /^-|[+/=()~≈*:&#|]|^\d+\. \p{Lu}|\bj-?m[dn]?\b|\bj-[mn]\b/u.test(w)) return '';
   const parts = w.split(' ');
   // "Biss Bisses": the genitive after the word.
   if (parts.length === 2 && /^\p{Lu}/u.test(parts[0]) && parts[1].startsWith(parts[0]) && /^(?:e?s|en|n)$/.test(parts[1].slice(parts[0].length))) return parts[0];
@@ -217,7 +299,7 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
   const { keyOf, careful } = russianSpelling(s.russianHeadwords);
   /** Today's dictionary form of a German word as some source spells it: "Schloß" → "Schloss". */
   const germanLemma = (word) => {
-    const w = word.replace(/\s+/g, ' ').trim();
+    const w = word.replace(HIDDEN, '').replace(/\s+/g, ' ').trim();
     if (!w || known(w)) return w;
     if (w.includes(' ')) return w.startsWith('sich ') && known(w.slice(5)) ? w.slice(5) : w;
     // "Schloß" is "Schloss", "letzter" is "letzte" — but "weniger" is not "wenig" and "Kinder" is not "Kind".
@@ -241,13 +323,30 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
       if (!h) list.push((h = { cls, article: e.article, pos: e.pos, name: !!e.name, adj: !!e.adj, parts: [], ballot: new Ballot() }));
       h.parts.push({ ...e, index });
     });
+    for (const h of list) Object.assign(h, withAdjectives(lemma, h.article, h.parts.flatMap((p) => p.forms), s));
     if (!list.length) list.push({ cls: /^[A-ZÄÖÜ][^ ]*$/.test(lemma) ? 'n' : 'o', article: '', pos: '', parts: [], ballot: new Ballot() });
     heads.set(lemma, list);
     return list;
   };
 
-  /** "Jugendliche" for a boy is the page "Jugendlicher", "Ganze" is "Ganzes"; without a gender the Russian word decides. */
+  /**
+   * "Jugendliche" for a boy is the page "Jugendlicher", "Ganze" is "Ganzes"; without a gender the Russian word decides.
+   * Of "das Große Spiel" and "der Reihe nach" the sources only kept "Große Spiel" (n) and "Reihe nach" (m).
+   */
   const adjectival = (lemma, gender, russianWord) => {
+    if (gender && lemma.includes(' ') && !known(lemma)) {
+      const full = `${{ m: 'der', f: 'die', n: 'das' }[gender]} ${lemma}`;
+      if (known(full) || s.germanAtRussian.has(full)) return full;
+      const words = lemma.split(' ');
+      const weak = gender === 'f' ? /en$/ : /e$/;
+      const adjectives = words.findIndex((w) => !weak.test(w) || !isAdjectiveForm(w, s));
+      // "nordische Länder" (n) is a plural, not "nordisches Länder".
+      const isNoun = (w) => (s.german.get(w) ?? []).some((e) => wordClass(e.pos) === 'n' && (gender === 'f' || e.article.split('/').some((a) => GENDER_OF[a] === gender)));
+      for (let n = adjectives; n > 0; n--) {
+        if (isNoun(words[n]) || (gender === 'f' && s.bases.has(words[n]))) return words.map((w, i) => (i < n ? (gender === 'f' ? w.slice(0, -1) : w + (gender === 'm' ? 'r' : 's')) : w)).join(' ');
+      }
+      return lemma;
+    }
     if (!/e$/.test(lemma)) return lemma;
     const page = (end) => s.german.get(lemma + end)?.some((e) => e.adj);
     if (page('s') && (gender === 'n' || (!gender && /[ое]$/.test(russianWord)) || (gender !== 'm' && !page('r')))) return `${lemma}s`;
@@ -324,7 +423,9 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     return isName(russianWord) || /[сц]кий$/.test(russianWord) ? '' : g.article; // "петербургский": Petersburger
   };
   /** One piece of evidence that German `lemma` (homograph h) and Russian `word` translate each other. */
-  const vote = (lemma, h, word, source, weightDe, weightRu, group, { cap, sich = false } = {}) => {
+  const vote = (lemma, h, text, source, weightDe, weightRu, group, { cap, sich = false } = {}) => {
+    const word = tidyRussian(text);
+    if (!word || (h.name && /^(?:женское|мужское) имя$/.test(word))) return;
     // An article left over from "die [[Sowjetmacht]]", a grammar note given instead of a translation.
     if (/^(?:der|die|das|ein|eine|einen|sich|etw|jmd)$/.test(lemma) && !/^(?:который|тот|та|то|это|один|одна|одно|себя)$/.test(word)) return;
     if (/^\p{Ll}/u.test(lemma) && /(?:^| )(?:местоимение|частица|глагол|артикль|предлог|союз)$|^(?:суффикс|приставка|образует) /.test(word)) return;
@@ -376,7 +477,9 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
   }
   // 3. Russian headwords translated into German.
   const reverse = (list, source, weight) => {
-    for (const { t, s: senses } of list) {
+    for (const { t: title, s: senses } of list) {
+      const t = tidyRussian(title);
+      if (!t) continue;
       russian(t).own = true;
       senses.forEach((sense, k) => {
         sense.words.forEach(({ word: text, gender, sich }, i) => {

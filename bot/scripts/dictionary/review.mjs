@@ -39,8 +39,9 @@ export function applyReviewed(rows, text, lang, zipf) {
   const list = parseReviewed(text);
   const heads = new Set(list.map((e) => e.head));
   for (const e of list) {
-    // "das Haus", but not "das heißt" or "die ganze Zeit".
-    const [, article = '', lemma] = lang === 'de' ? e.head.match(/^(?:(der|die|das) (?=\p{Lu}))?(.+)$/u) : [null, '', e.head];
+    // "das Haus", but not "das heißt", "die ganze Zeit" or "das Eis brechen".
+    const phrase = lang === 'ru' || (byKey.get(keyOf(e.head, lang)) ?? []).some((r) => r.lemma === e.head);
+    const [, article = '', lemma] = phrase ? [null, '', e.head] : e.head.match(/^(?:(der|die|das) (?=\p{Lu}))?(.+)$/u);
     const key = keyOf(lemma, lang);
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
     // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.

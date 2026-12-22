@@ -8,14 +8,42 @@ const MAIN_SHARE = 0.4; // a second meaning this strong (compared with the first
 /** Search key: lower case, plain apostrophe, for Russian also е for ё (the same as dictionaryKey in src/words.js). */
 export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase()).replace(/[’‘ʼ`´]/g, "'");
 
-function translationFields(ranked) {
-  // The same word can arrive twice (as "freuen" and as "sich freuen").
-  const seen = new Set();
-  const list = meanings(ranked)
-    .map((m) => ({ ...m, words: m.words.filter((w) => !seen.has(w) && seen.add(w)) }))
-    .filter((m) => m.words.length);
+/** Leaves out words that say the same as an earlier one: "привет!" after "привет", "Englisch" next to "das Englisch". */
+function withoutRepeats(list, name) {
+  const seen = new Map(); // word without article, capital letter of the Russian, ё and punctuation → articles
+  for (const m of list) {
+    m.words = m.words.filter((w) => {
+      const [, article = '', rest] = w.match(/^(?:(der|die|das) )?(.+)$/);
+      const key = (/[а-яё]/i.test(rest) ? russianKey(rest) : rest).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || rest;
+      const articles = seen.get(key);
+      if (!articles) return seen.set(key, new Set([article]));
+      if (name || !article || articles.has(article) || articles.has('')) return false;
+      return articles.add(article); // "der See", "die See"
+    });
+  }
+  return list.filter((m) => m.words.length);
+}
+
+function translationFields(ranked, { name = false } = {}) {
+  const all = new Set(ranked.map((v) => v.word));
+  // "das Englisch" says more than "Englisch". Names are left alone: "Европа" is Europa, not the moon "die Europa".
+  const noun = (w) => (name ? undefined : ['der', 'die', 'das'].map((a) => `${a} ${w}`).find((x) => all.has(x))) ?? w;
+  const list = withoutRepeats(
+    meanings(ranked).map((m) => ({ ...m, words: m.words.map((w) => (/^\p{Lu}[^ ]*$/u.test(w) ? noun(w) : w)) })),
+    name,
+  );
   const main = list.length > 1 && list[1].score >= list[0].score * MAIN_SHARE ? 2 : Math.min(1, list.length);
-  return { tr: list.map((m) => m.words.join(', ')).join('; '), main, score: ranked[0]?.score ?? 0 };
+  // A comma separates synonyms. A translation with a comma of its own ("не мытьём, так катаньем") is a meaning for itself.
+  const first = [];
+  const others = [];
+  list.forEach(({ words }, i) => {
+    const plain = words.filter((w) => !w.includes(','));
+    const groups = words[0].includes(',') ? [[words[0]], plain, ...words.slice(1).filter((w) => w.includes(',')).map((w) => [w])] : [plain, ...words.filter((w) => w.includes(',')).map((w) => [w])];
+    const [head, ...rest] = groups.filter((g) => g.length);
+    (i < main ? first : others).push(head);
+    others.push(...rest);
+  });
+  return { tr: [...first, ...others].map((g) => g.join(', ')).join('; '), main, score: ranked[0]?.score ?? 0 };
 }
 
 /** Decides between look-alikes: how common the word is and, less, how sure its translation is. */
@@ -89,7 +117,7 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
         const best = Math.max(...h.ranked.map((x) => x.sources));
         if (!titles.has(lemma) && best < 2 && (lemma.includes(' ') || !zipf(lemma))) continue;
       }
-      const name = shown(lemma, h).replace(/^(?:der|die|das) /, '');
+      const name = h.article ? shown(lemma, h).replace(/^(?:der|die|das) /, '') : lemma;
       const key = keyOf(name, 'de');
       // The table on the page "mir" lists ich, mich, wir …: forms belong to the nominative only.
       const table = new Set(/^(?:Personal|Reflexiv)pronomen$/.test(h.pos) && !/^(?:ich|du|er|sie|es|wir|Sie)$/.test(lemma) ? [] : h.parts.flatMap((p) => p.forms));
@@ -109,6 +137,8 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
       if (!pages) for (const f of more) forms.add(f);
       if (GERMAN_FORMS[lemma]) for (const f of GERMAN_FORMS[lemma].split(' ')) forms.add(f);
       if (name !== lemma) forms.add(lemma.toLowerCase()); // "ein Jugendlicher"
+      const rest = lemma.match(/^(?:der|die|das) (\p{Lu}.* .*)$/u)?.[1]; // "(die) Nase voll haben"
+      if (rest) forms.add(rest.toLowerCase());
       forms.delete(key);
       // "geschrieben" is listed as an adjective, but the answer people look for is "schreiben".
       const participle = h.cls === 'o' && (bases.get(lemma) ?? []).some((b) => b.cls === 'v');
@@ -164,7 +194,7 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
     const key = russianKey(r.word);
     // "-ость" is an ending; "страны" only occurs as a translation of a German plural, the entry is "страна".
     if (/^-|-$/.test(key) || (!r.own && inflected.has(key))) continue;
-    const { tr, main, score } = translationFields(r.ranked);
+    const { tr, main, score } = translationFields(r.ranked, { name: /^\p{Lu}/u.test(r.word) });
     const words = key.split(' ').length;
     // Explanations such as "житель большого города" are answers, not questions.
     if (!r.own && (words > 3 || (words > 1 && r.ranked[0].sources < 2 && score < 0.45) || (words === 1 && !zipf(r.word) && score < 0.3))) continue;
