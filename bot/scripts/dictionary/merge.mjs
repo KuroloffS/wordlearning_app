@@ -43,22 +43,38 @@ function germanFit(russian, kinds, german, entries) {
   return noun ? (want === 'a' ? 0.35 : 0.5) : 1;
 }
 
+// ß after a short vowel, as written before 1996: "Schluß", "bißchen", "Rußland" — but "Fuß", "Maß", "Straße" stay.
+const OLD_SPELLING = [
+  [/((?:schl|gen|verdr|kompromi|entschl|fl|(?<!\p{L})n|(?<!\p{L})k|(?<!\p{L}|bei|vor)g|sch|r(?=ußl)|bew|(?<!\p{L})(?:ge)?w|(?<!\p{L})(?:ge)?m)u)ß(?!e(?![rst]?st|n))/giu, '$1ss'],
+  [/((?:(?<!\p{L})|[^aeuäöü])i)ß/giu, '$1ss'],
+  [/((?:(?<!s)p|(?<!\p{L})(?:d|f|h|n|l)|bl|kr|erl|anl|unterl|verl|einl)a)ß(?!en)/giu, '$1ss'],
+  [/((?:proz|kongr|exz|abs|fr|verg|(?<!\p{L})[km]|(?<!\p{L}))e)ß(?!en)/giu, '$1ss'],
+  [/((?:l|h|m)ä)ß(?=t|lich)/giu, '$1ss'],
+  [/((?:schl|(?<!\p{L})r)o)ß/giu, '$1ss'],
+  [/((?:m|k|schl)ü)ß(?=t|te|l|chen)/giu, '$1ss'],
+];
+
+/** "Schluß" → "Schluss" */
+export const newSpelling = (text) => (text.includes('ß') ? OLD_SPELLING.reduce((t, [re, to]) => t.replace(re, to), text) : text);
+
 /**
  * Tidies a German translation given for a Russian word: "(tiefer) Einschnitt" → "Einschnitt", "guten Tag!" → "guten Tag".
  * '' for endings ("-ung"), grammar notes ("mit + D") and words torn apart by stress marks ("Fl a sche", "Wasser s").
  */
 export function tidyGerman(text) {
-  const w = text
-    .replace(/ẞ/g, 'ß')
+  const w = newSpelling(text.replace(/ẞ/g, 'ß'))
     .replace(/\((sich)\)/g, '$1')
     .replace(/\([^()]*\)/g, ' ')
     .replace(/\s*(?:\.{3}|…)\s*/g, ' … ')
     .replace(/\s+/g, ' ')
+    .replace(/^auf (\p{Lu}[\p{L}-]+) bezogen$/u, '$1-') // "auf Kursk bezogen" explains курский
     .replace(/^ ?… | …? ?$/g, '')
     .replace(/(?<=\p{L})[!?]+$/u, '')
     .trim();
   if (!w || w === 's' || /^-|[+/=()]|\bj-?m[dn]?\b|\bj-[mn]\b/.test(w)) return '';
   const parts = w.split(' ');
+  // "Biss Bisses": the genitive after the word.
+  if (parts.length === 2 && /^\p{Lu}/u.test(parts[0]) && parts[1].startsWith(parts[0]) && /^(?:e?s|en|n)$/.test(parts[1].slice(parts[0].length))) return parts[0];
   if (parts.length > 1 && (parts.some((p) => /^(?:[a-zäöüß]|ie|ei|eu|au|äu|ee|aa|oo)$/.test(p)) || /^\p{Lu} \p{Ll}/u.test(w))) return '';
   return w;
 }
@@ -185,9 +201,13 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     return list;
   };
 
-  /** "Jugendliche" for a boy is the page "Jugendlicher"; without a gender the Russian word decides. */
-  const adjectival = (lemma, gender, russianWord) =>
-    /e$/.test(lemma) && (gender === 'm' || (!gender && !/(?:а|я|ка|ница)$/.test(russianWord))) && s.german.get(`${lemma}r`)?.some((e) => e.adj) ? `${lemma}r` : lemma;
+  /** "Jugendliche" for a boy is the page "Jugendlicher", "Ganze" is "Ganzes"; without a gender the Russian word decides. */
+  const adjectival = (lemma, gender, russianWord) => {
+    if (!/e$/.test(lemma)) return lemma;
+    const page = (end) => s.german.get(lemma + end)?.some((e) => e.adj);
+    if (page('s') && (gender === 'n' || (!gender && /[ое]$/.test(russianWord)) || (gender !== 'm' && !page('r')))) return `${lemma}s`;
+    return page('r') && (gender === 'm' || (!gender && !/[ая]$/.test(russianWord))) ? `${lemma}r` : lemma;
+  };
 
   /** The homograph that evidence without its own article belongs to, and how well it fits (0…1). */
   const pick = (list, { gender = '', cls = '', keys = [] } = {}) => {
@@ -206,14 +226,36 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     if (!r) ru.set(key, (r = { word: careful(word), ballot: new Ballot(), own: false }));
     return r;
   };
+  /** Article of a noun without a page: the gender its source gives, or that of its last part ("Waffeleis": das Eis). */
+  const compounds = new Map();
+  const articleOf = (lemma, gender, russianWord) => {
+    if (gender) return { m: 'der ', f: 'die ', n: 'das ' }[gender] ?? '';
+    if (/^\p{Lu}/u.test(russianWord) || !/^\p{Lu}\p{Ll}{5,}$/u.test(lemma)) return '';
+    if (!compounds.has(lemma)) {
+      let found = '';
+      for (let i = 3; i <= lemma.length - 3 && !found; i++) {
+        const nouns = (s.german.get(lemma[i].toUpperCase() + lemma.slice(i + 1)) ?? []).filter((e) => wordClass(e.pos) === 'n' && !e.name);
+        if (nouns.length) found = nouns.length === 1 && /^(?:der|die|das)$/.test(nouns[0].article) ? `${nouns[0].article} ` : ' ';
+      }
+      compounds.set(lemma, found.trimStart());
+    }
+    return compounds.get(lemma);
+  };
   /** One piece of evidence that German `lemma` (homograph h) and Russian `word` translate each other. */
-  const vote = (lemma, h, word, source, weightDe, weightRu, group, { cap, sich = false } = {}) => {
+  const vote = (lemma, h, word, source, weightDe, weightRu, group, { cap, sich = false, gender = '' } = {}) => {
     // An article left over from "die [[Sowjetmacht]]", a grammar note given instead of a translation.
     if (/^(?:der|die|das|ein|eine|einen|sich|etw|jmd)$/.test(lemma) && !/^(?:который|тот|та|то|это|один|одна|одно|себя)$/.test(word)) return;
     if (/^\p{Ll}/u.test(lemma) && /(?:^| )(?:местоимение|частица|глагол|артикль|предлог|союз)$|^(?:суффикс|приставка|образует) /.test(word)) return;
     h.ballot.add(keyOf(word), careful(word), source, weightDe, group, cap);
-    const plural = !h.parts.length && (s.bases.get(lemma) ?? []).some((b) => b.cls === 'n');
-    const headword = plural ? `die ${lemma}` : shown(lemma, h);
+    let headword = shown(lemma, h);
+    if (!h.parts.length && /^\p{Lu}/u.test(lemma)) {
+      const nouns = (s.bases.get(lemma) ?? []).filter((b) => b.cls === 'n');
+      if (nouns.length && nouns.every((b) => lemma === `${b.lemma}es`)) return; // "Genusses"
+      const verb = /n$/.test(lemma) && s.german.get(lemma[0].toLowerCase() + lemma.slice(1))?.some((e) => wordClass(e.pos) === 'v');
+      if (verb && (gender === 'n' || !nouns.length || /(?:ость|[ео]?ние|ие|ство)$/.test(word))) headword = `das ${lemma}`; // "das Wachsen"
+      else if (nouns.length) headword = `die ${lemma}`; // a plural: "die Beziehungen"
+      else if (!lemma.includes(' ')) headword = articleOf(lemma, gender, word) + lemma;
+    }
     russian(word).ballot.add(headword, sich ? `sich ${lemma}` : headword, source, weightRu, group, cap);
   };
 
@@ -262,7 +304,7 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
           const lemma = adjectival(germanLemma(word), gender, t);
           const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : '', keys: [keyOf(t)] });
           const f = weight * fit * senseFactor(k + 1) * placeFactor(i + 1);
-          vote(lemma, h, t, source, 0.7 * f, f, `${source}${t}|${k}`, { sich });
+          vote(lemma, h, t, source, 0.7 * f, f, `${source}${t}|${k}`, { sich, gender });
         });
       });
     }
@@ -279,7 +321,7 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
       const [h, fit] = pick(headsOf(lemma), { gender, cls: sich ? 'v' : (ENGLISH_CLASS[pos] ?? ''), keys: words.map((x) => keyOf(x.word)) });
       words.forEach((r, j) => {
         const f = 0.6 * fit * placeFactor(i + 1) * placeFactor(j + 1);
-        vote(lemma, h, r.word, 'enwikt', f, f, `e${t}|${g}`, { cap: 1, sich });
+        vote(lemma, h, r.word, 'enwikt', f, f, `e${t}|${g}`, { cap: 1, sich, gender });
       });
     });
   }

@@ -1,6 +1,7 @@
 // Turns the merged dictionaries into the rows of the bot's own dictionary table (public.dictionary).
+import { germanForms, russianAdjective, russianNoun } from './inflect.mjs';
+import { GERMAN_FORMS, NOT_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
 import { meanings, russianKey, russianSpelling, shown } from './merge.mjs';
-import { NOT_FORMS, RUSSIAN_FORMS } from './russian-forms.mjs';
 
 const MAIN_SHARE = 0.4; // a second meaning this strong (compared with the first) is shown on the card, too
 
@@ -60,31 +61,6 @@ function ownFrequencies(rows, zipf, letterCase) {
   return out;
 }
 
-const endings = (stem, list) => list.map((e) => stem + e);
-const ADJECTIVE = ['e', 'en', 'er', 'es', 'em'];
-
-/** Regular forms that follow from the table on the page, for words whose forms have no pages of their own. */
-export function regularForms(lemma, pos, own) {
-  const out = [];
-  const adjective = (stem) => out.push(...endings(/e$/.test(stem) ? stem.slice(0, -1) : stem, ADJECTIVE));
-  if (pos === 'Verb' || pos === 'Hilfsverb') {
-    const verb = lemma.split(' ').pop();
-    out.push(`${verb}d`, ...endings(`${verb}d`, ADJECTIVE));
-    for (const f of own) {
-      if (f.includes(' ')) continue;
-      if (/^(?:ge|.*ge).*(?:t|en)$/.test(f) && !/(?:st|e)$/.test(f)) adjective(f); // participle: gekauft → gekaufte
-      if (/te$/.test(f)) out.push(`${f}st`, `${f}n`, `${f}t`); // past tense: kaufte → kauften
-    }
-  } else if (pos === 'Adjektiv') {
-    adjective(lemma);
-    for (const f of own) {
-      if (/er$/.test(f)) out.push(...endings(f, ADJECTIVE)); // comparative
-      if (/en$/.test(f)) out.push(...endings(f.slice(0, -2), ADJECTIVE)); // superlative "am schönsten"
-    }
-  }
-  return out;
-}
-
 /**
  * German rows: { lang, key, lemma, article, cls, ipa, audio, tr, main, weight, forms }.
  * @param {Map} merged merge().de
@@ -128,7 +104,10 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
         forms.add(form.toLowerCase());
         pages++;
       }
-      if (!pages && own && !/[ .]/.test(lemma)) for (const f of regularForms(lemma, h.pos, table)) forms.add(f.toLowerCase());
+      // Rare words have no pages for their forms, common ones not for all of them ("bestehenden").
+      const more = own && !/[ .]/.test(lemma) ? germanForms(lemma, h.pos, table).map((f) => f.toLowerCase()) : [];
+      if (!pages) for (const f of more) forms.add(f);
+      if (GERMAN_FORMS[lemma]) for (const f of GERMAN_FORMS[lemma].split(' ')) forms.add(f);
       if (name !== lemma) forms.add(lemma.toLowerCase()); // "ein Jugendlicher"
       forms.delete(key);
       // "geschrieben" is listed as an adjective, but the answer people look for is "schreiben".
@@ -148,6 +127,7 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
         weight: score * (thin ? 0.01 : 1),
         sources: h.ranked[0]?.sources ?? 0,
         forms: [...forms],
+        ...(pages && more.length ? { more: more.filter(zipf) } : {}),
         name: h.name,
       });
     }
@@ -160,24 +140,10 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
   return rows;
 }
 
-// Nouns that decline like adjectives: "сборная", "рабочий", "животное".
-const ADJECTIVAL = [
-  [/[ая]я$/, ['ая ой ой ую ою ые ых ым ыми', 'яя ей ей юю ею ие их им ими']],
-  [/[ыо]й$/, ['ый ого ому ым ом ые ых ыми']],
-  [/ое$/, ['ое ого ому ым ом ые ых ыми']],
-];
-function adjectivalForms(word) {
-  const rule = ADJECTIVAL.find(([re]) => re.test(word));
-  if (!rule || word.includes(' ') || word.length < 6) return [];
-  const list = rule[1][/яя$/.test(word) ? 1 : 0];
-  const soft = /[гкхжшчщ]$/.test(word.slice(0, -2));
-  return list.split(' ').map((e) => word.slice(0, -2) + (soft ? e.replace(/^ы/, 'и') : e));
-}
-
 /**
  * Russian rows, the same shape; article is empty and `tr` holds German headwords ("das Haus").
  * @param {Map} merged merge().ru
- * @param {Array<[string, string[]]>} forms [word, inflected forms]
+ * @param {Array<{ word: string, given: string[], derived: string[] }>} forms from readOpenRussian()
  * @param {{ zipf: (w: string) => number, sound: Map<string, { ipa: string, audio: string }>, headwords: Iterable<string> }} options
  */
 export function russianRows(merged, forms, { zipf, sound, headwords }) {
@@ -188,7 +154,8 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
     if (!formsOf.has(key)) formsOf.set(key, new Set());
     for (const f of list) formsOf.get(key).add(russianKey(f));
   };
-  for (const [word, list] of forms) addForms(word, NOT_FORMS[word] ? list.filter((f) => !NOT_FORMS[word].split(' ').includes(f)) : list);
+  const not = (word) => new Set((NOT_FORMS[word] ?? '').split(' '));
+  for (const { word, given } of forms) addForms(word, given.filter((f) => !not(word).has(f)));
   for (const [word, list] of Object.entries(RUSSIAN_FORMS)) addForms(word, list.split(' '));
   const inflected = new Set(); // forms of words that have an entry of their own
   for (const [id, list] of formsOf) if (merged.get(id)?.own) for (const f of list) if (f !== russianKey(id)) inflected.add(f);
@@ -201,8 +168,7 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
     const words = key.split(' ').length;
     // Explanations such as "житель большого города" are answers, not questions.
     if (!r.own && (words > 3 || (words > 1 && r.ranked[0].sources < 2 && score < 0.45) || (words === 1 && !zipf(r.word) && score < 0.3))) continue;
-    const own = new Set(formsOf.get(id)?.size ? formsOf.get(id) : adjectivalForms(key));
-    own.delete(key);
+    const own = new Set(formsOf.get(id) ?? []);
     const s = sound.get(r.word.toLowerCase()) ?? sound.get(key);
     rows.push({ lang: 'ru', key, lemma: r.word, article: '', cls: '', ipa: s?.ipa ?? '', audio: s?.audio ?? '', tr, main, weight: weigh(score, zipf(r.word)), sources: r.ranked[0]?.sources ?? 0, forms: [...own] });
   }
@@ -216,4 +182,53 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
   }
   for (const r of rows) if (/^\p{Lu}/u.test(r.lemma) && ordinary.get(r.key) > zipf(r.lemma) - 1) r.weight = Number((r.weight * 0.02).toPrecision(3));
   return rows;
+}
+
+/**
+ * Proposes forms by rule (`more`), as far as they occur in texts: participles, gerunds and comparatives ("говоря",
+ * "сложнее"), the passive with -ся ("используется"), and the cases of words that no list declines ("Олега").
+ * @param {Array<{ word: string, given: string[], derived: string[], passive: string[] }>} forms from readOpenRussian()
+ */
+export function proposeRussianForms(rows, forms, zipf) {
+  const table = new Map();
+  for (const f of forms) {
+    const key = russianKey(f.word);
+    const known = table.get(key);
+    table.set(key, known ? { given: [...known.given, ...f.given], derived: [...known.derived, ...f.derived], passive: [...known.passive, ...f.passive] } : f);
+  }
+  const keys = new Set(rows.map((r) => r.key));
+  const adjectives = new Map(); // form → weight of the adjective it belongs to
+  for (const r of rows) if (/[ыио]й$/.test(r.key)) for (const f of r.forms) if (!(adjectives.get(f) >= r.weight)) adjectives.set(f, r.weight);
+  for (const r of rows) {
+    if (/[^а-я-]/.test(r.key) || r.key.length < 3) continue; // phrases, Latin letters
+    const known = table.get(r.key);
+    const more = [...(known?.derived ?? [])];
+    if (known && !keys.has(`${r.key}ся`)) more.push(...known.passive);
+    if (!r.forms.length) {
+      const verb = r.key.match(/^(.+(?:ть|ти|чь))с[ья]$/)?.[1];
+      if (verb) more.push(...(table.get(verb)?.passive ?? []));
+      else {
+        const cases = russianAdjective(r.key);
+        // Nouns such as "сборная": "сборной" means them, not the rare adjective. But "детских" is from "детский".
+        if (/^(?:der|die|das) /.test(r.tr) && r.weight > 2 * (adjectives.get(r.key) ?? 0)) {
+          const own = /[ая]я$/.test(r.key) ? /(?:[ое]й|[ую]ю|[ое]ю|[ыи][емх]|[ыи]ми)$/ : /[ыи]е$/.test(r.key) ? /[ыи](?:[хм]|ми)$/ : /(?:[ое](?:го|му|м)|[ыи](?:[емх]|ми))$/;
+          r.forms = cases.filter((f) => f !== r.key && own.test(f) && zipf(f));
+        }
+        more.push(...cases);
+        if (/^(?:der|die|das) /.test(r.tr) || /^\p{Lu}/u.test(r.lemma)) more.push(...russianNoun(r.key));
+      }
+    }
+    r.more = [...new Set(more.map(russianKey))].filter((f) => f.length > 3 && zipf(f));
+  }
+}
+
+/** Adds the proposed forms that no translated entry has yet: "folgende" stays with folgend, not folgen. */
+export function addProposedForms(rows) {
+  const known = new Set();
+  for (const r of rows) if (r.tr) for (const w of [r.key, ...r.forms]) known.add(w);
+  for (const r of rows) {
+    const more = (r.more ?? []).filter((f) => !known.has(f));
+    if (more.length) r.forms = [...new Set([...r.forms, ...more])];
+    delete r.more;
+  }
 }

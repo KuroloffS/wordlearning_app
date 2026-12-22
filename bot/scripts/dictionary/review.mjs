@@ -1,6 +1,9 @@
 // Applies the hand-checked translations (reviewed.de.txt, reviewed.ru.txt) to the dictionary rows.
 import { readFileSync } from 'node:fs';
+import { GERMAN_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
 import { keyOf, weigh } from './rows.mjs';
+
+const KNOWN_FORMS = { de: GERMAN_FORMS, ru: RUSSIAN_FORMS };
 
 /** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 } */
 export function parseMeanings(text) {
@@ -33,12 +36,16 @@ export function applyReviewed(rows, text, lang, zipf) {
   const removed = new Set();
   const byKey = new Map();
   for (const r of rows) byKey.has(r.key) ? byKey.get(r.key).push(r) : byKey.set(r.key, [r]);
-  for (const e of parseReviewed(text)) {
+  const list = parseReviewed(text);
+  const heads = new Set(list.map((e) => e.head));
+  for (const e of list) {
     const [, article = '', lemma] = lang === 'de' ? e.head.match(/^(?:(der|die|das) )?(.+)$/) : [null, '', e.head];
     const key = keyOf(lemma, lang);
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
-    // An entry whose usual article differs from the first one listed: "der Meter" for "das/der Meter".
-    if (!found.length && article) found = (byKey.get(key) ?? []).filter((r) => r.lemma === lemma && r.article.split('/').includes(article));
+    // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.
+    if (!found.length && article) found = (byKey.get(key) ?? []).filter((r) => r.lemma === lemma && (r.article ? r.article.split('/').includes(article) : r.cls === 'n' || /^\p{Lu}{2}/u.test(lemma)));
+    // "ТВ" corrects the entry "тв", unless the list has a line for that, too ("Вена", "вена").
+    if (!found.length && !article && !e.remove) found = (byKey.get(key) ?? []).filter((r) => !r.article && !r.checked && !heads.has(r.lemma) && r.lemma.toLowerCase() === lemma.toLowerCase() && !removed.has(r));
     let row = found.sort((a, b) => b.weight - a.weight)[0];
     if (e.remove) {
       for (const r of found) if (!article || r.article.split('/')[0] === article) removed.add(r);
@@ -46,11 +53,13 @@ export function applyReviewed(rows, text, lang, zipf) {
     }
     if (!row || removed.has(row)) {
       const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article));
-      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || 'o', ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? weigh(1.5, zipf(lemma)), forms: [...(like?.forms ?? [])] };
+      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || 'o', ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])] };
       rows.push(row);
       byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);
     } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a !== article)].join('/');
-    Object.assign(row, { tr: e.tr, main: e.main, checked: true });
+    Object.assign(row, { lemma, tr: e.tr, main: e.main, checked: true });
+    if (article) row.cls = 'n';
+    if (!row.weight) row.weight = weigh(1.5, zipf(lemma)); // the dictionaries had no translation
     if (e.first) {
       const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight)));
       row.weight = Math.max(row.weight, Number((top * 8).toPrecision(3)));

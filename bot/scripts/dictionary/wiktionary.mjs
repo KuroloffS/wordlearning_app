@@ -127,7 +127,8 @@ export function parseGermanPage(title, wikitext) {
     const current = section.match(/\{\{(?:Alte Schreibweise|Schweizer und Liechtensteiner Schreibweise)\|([^|}\n]+)/)?.[1]?.trim();
     if (current) base(current, '');
     const pos = kinds.find((k) => !FORM_POS.test(k));
-    if (!pos || current) continue;
+    // "Wagen" is a word of its own and also the old spelling of "Waagen".
+    if (!pos || (current && !/\{\{Bedeutungen\}\}/.test(section))) continue;
 
     const fields = [];
     const table = section.match(/\{\{Deutsch [^|\n{}]*Übersicht[^\n]*\n([\s\S]*?)\n\}\}/)?.[1] ?? '';
