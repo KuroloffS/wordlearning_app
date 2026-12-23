@@ -1,17 +1,24 @@
 // The bot's own German ↔ Russian dictionary (table public.dictionary, built by scripts/dictionary).
 // Pure helpers: taking apart what people send, what to search for, which entry they mean, what goes on the card.
 // library.js does the lookups.
-import { parseBulk } from '../../js/srs.js';
+import { BETWEEN_VARIANTS, parseBulk } from '../../js/srs.js';
 import { langOf, splitArticle, stripArticle } from './translate.js';
 
-/** Search key of the dictionary table: small letters, one kind of apostrophe, no "!" or "?" at the end, for Russian also е for ё. */
+/** What people leave out of phrases or type differently: "klein, aber fein", "sowohl … als auch", "поживём — увидим", «ИЛИ». */
+const PUNCTUATION = /,(?=\s|$)|…|\.{3}|["„“”«»]|(?<=\s)[—–-](?=\s)/g;
+export const withoutPunctuation = (s) => s.replace(PUNCTUATION, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Search key of the dictionary table: small letters, one kind of apostrophe, no punctuation between words, no "!" or "?"
+ * at the end, for Russian also е for ё.
+ */
 export function dictionaryKey(word, lang = langOf(word)) {
-  const w = String(word ?? '')
-    .normalize('NFC')
-    .replace(/[\u0300\u0301]/g, '') // stress marks
-    .replace(/[’‘ʼ`´]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
+  const w = withoutPunctuation(
+    String(word ?? '')
+      .normalize('NFC')
+      .replace(/[\u0300\u0301]/g, '') // stress marks
+      .replace(/[’‘ʼ`´]/g, "'"),
+  )
     .replace(/(?<=\S)\s*[!?]+$/, '')
     .toLowerCase();
   return lang === 'ru' ? w.replace(/ё/g, 'е') : w;
@@ -26,6 +33,20 @@ export function dictionaryKeys(word, lang = langOf(word)) {
   if (lang !== 'de') return [key];
   const umlauts = key.replace(/ae/g, 'ä').replace(/oe/g, 'ö').replace(/(?<![aeq])ue/g, 'ü');
   return [...new Set([key, umlauts].flatMap((k) => [k, k.replace(/ss/g, 'ß'), k.replace(/ß/g, 'ss')]))];
+}
+
+/** A search key without spaces, hyphens and apostrophes: the same for "wie gehts" and "wie geht's", "кто то" and "кто-то". */
+export const joined = (key) => key.replace(/[\s'-]+/g, '');
+
+const PREPOSITION = /^(?:ab|an|auf|aus|bei|durch|für|gegen|hinter|in|mit|nach|neben|ohne|über|um|unter|von|vor|zu|в|во|на|с|со|к|ко|о|об|у|за|из|по|от|до|для|при|под|над|без|про) /;
+
+/**
+ * Is `row` the word or phrase with this search key, only with other spaces, hyphens or apostrophes: "U Bahn", "ни кто",
+ * "auf garkeinen fall"? But "mit Gefühl" isn't das Mitgefühl, "на то" isn't НАТО and "не мой" isn't немой.
+ */
+export function isRespelled(row, key) {
+  if (joined(row.key) !== row.key) return true; // it was found, and only such entries are listed in a joined spelling
+  return row.key === joined(key) && !key.startsWith('не ') && !(PREPOSITION.test(key) && /\p{Lu}/u.test(row.lemma));
 }
 
 // ---------- which entry is meant ----------
@@ -72,12 +93,19 @@ export function rankRows(rows, text, lang = langOf(text), share = 0) {
 
 // ---------- what goes on the card ----------
 
+/** Marks a text as one translation, whatever commas it has: in "klein, aber fein" the comma gets a no-break space. */
+export const asOne = (text) => text.replace(/,\s+/g, ',\u00a0');
+export const plainSpaces = (text) => text.replace(/\u00a0/g, ' ');
+
 /** "банк; скамейка, скамья, лавка" → [['банк'], ['скамейка', 'скамья', 'лавка']] */
 export const splitMeanings = (tr) =>
   String(tr ?? '')
     .split(';')
-    .map((m) => m.split(',').map((w) => w.trim()).filter(Boolean))
+    .map((m) => m.split(/,(?!\u00a0)/).map((w) => w.trim()).filter(Boolean))
     .filter((m) => m.length);
+
+/** The same as one list of words the way they stand on a card. */
+export const wordsOf = (row) => splitMeanings(row.tr).flat().map(plainSpaces);
 
 /** What goes on the card: the main meanings with at most two words each, "банк; скамейка, скамья". */
 export const cardTranslation = (row) =>
@@ -95,12 +123,14 @@ export function headword(row, typed = '') {
 
 /** Does the entry have (one of) these translations? "лента" → das Band, "группа" → die Band. */
 export function agrees(row, translation) {
-  const bare = (w) => dictionaryKey(stripArticle(w));
+  const bare = (w) => joined(dictionaryKey(stripArticle(w)));
   const words = new Set(splitMeanings(row.tr).flat().map(bare));
-  return String(translation ?? '')
-    .split(/[,;/]/)
-    .some((w) => words.has(bare(w)));
+  const text = String(translation ?? '');
+  return [text, ...text.split(BETWEEN_VARIANTS)].some((w) => words.has(bare(w)));
 }
+
+/** Does the entry have this text with a comma as one translation, "мал, да удал"? */
+export const isOneTranslation = (row, text) => splitMeanings(row.tr).flat().some((w) => w.includes('\u00a0') && dictionaryKey(w) === dictionaryKey(text));
 
 /** "7e/De-Haus.ogg" → the MP3 version of the recording on Wikimedia Commons (Telegram can't play Ogg Vorbis files). */
 export function audioUrl(audio) {
@@ -280,8 +310,8 @@ function scriptRuns(text) {
  * Understands one line of a message:
  *   { text }                         a word or phrase to look up ("Haus", "Ich habe keine Zeit")
  *   { text, parts }                  the same, but it may also be a list ("Haus, Katze") or forms of one word
- *   { word, translation, example }   the user's own pair ("Haus - дом", "Haus дом"); `parts` if both sides are in the
- *                                    same language ("gehen - ging - gegangen")
+ *   { word, translation, example }   the user's own pair ("Haus - дом", "Haus дом"); `parts` and `line` if both sides are
+ *                                    in the same language ("gehen - ging - gegangen", "поживём — увидим")
  *   null                             nothing to learn here
  */
 export function readLine(line) {
@@ -299,7 +329,7 @@ export function readLine(line) {
     const runs = scriptRuns(text);
     if (runs.length === 2 || runs.length === 3) return { word: runs[0], translation: runs[1], example: runs[2] ?? '' };
   }
-  if (pair) return { ...pair, parts: [pair.word, pair.translation, pair.example].filter(Boolean) };
+  if (pair) return { ...pair, line: text, parts: [pair.word, pair.translation, pair.example].filter(Boolean) };
   if (!looksLikeWord(text)) return null;
   const parts = /^(?:der|die|das)\s*\//i.test(text)
     ? []

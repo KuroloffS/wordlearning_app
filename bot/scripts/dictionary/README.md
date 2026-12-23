@@ -5,7 +5,7 @@ this; it only reads the table. Run it again to refresh the words, for example on
 
 ## Correcting a word
 
-Add a line to `reviewed.de.txt` (German words) or `reviewed.ru.txt` (Russian words). These lists hold about 8,500 entries
+Add a line to `reviewed.de.txt` (German words) or `reviewed.ru.txt` (Russian words). These lists hold about 10,700 entries
 checked by hand and win over all sources; the last line about a word counts.
 
 ```
@@ -14,6 +14,7 @@ das Bild = картина; снимок | кадр   everything after "|" is onl
 der Teil = часть, доля !            "!" shown before its look-alikes (nouns with a capital letter, other words without), "?" after them
 мая = -                             removes an entry
 v:essen = есть, кушать              "v:" the verb, "o:" neither verb nor noun
+klein, aber fein = мал\, да удал    "\," is a comma inside one translation
 ```
 
 Then build and load the dictionary again (see below). To correct one word at once, change its row in the table, too:
@@ -68,6 +69,16 @@ taken from it.
 - What is left is ranked by `weight`: how common the word is and how well its translation is supported.
 - *Türkisch* is the language and *türkisch* the adjective, even if one of them is much more common (`balanceLanguages`).
 - Abbreviations are one entry in every spelling (*z. B.*, *zB*).
+- Words and phrases with spaces, hyphens or apostrophes are also found without them (`proposeJoinedForms`): *ubahn*,
+  *aufjedenfall*, *незнаю*. The bot searches for the same spelling when somebody types *U Bahn* or *кто то*.
+
+**Phrases** (`rows.mjs`)
+- They are stored and looked up without punctuation, so *klein aber fein* and *поживем увидим* are found, too.
+- They are also found without *sich*, *jemandem*, *что-либо* or the article: *Daumen drücken*, *trockener Humor*.
+- A phrase that only occurs as the translation of another phrase becomes an entry of its own (`addPhrasePairs`): *die
+  Wahrheit sagen* comes from the line *говорить правду*. All of these pairs were read once. Entries that the hand-checked
+  lists remove don't come back this way.
+- Phrases that only differ in capital letters are one entry (`mergePhrases`): *das schwarze/Schwarze Loch*.
 
 ## Running it
 
@@ -119,12 +130,13 @@ Measured with the build of December 2026:
 
 | | German | Russian |
 |---|---|---|
-| entries with a translation | 122,611 | 94,792 |
+| entries with a translation | 125,600 | 96,583 |
 | of the 1,000 most common words and forms, found with a translation | 992 | 999 |
-| of the first 10,000 | 9,591 | 9,907 |
-| of the first 20,000 | 18,365 | 19,595 |
+| of the first 10,000 | 9,592 | 9,907 |
+| of the first 20,000 | 18,368 | 19,595 |
 
 What is missing among the common German words are mostly names, English words and fragments (*nbsp*, *of*). In a random
 sample of 240 words among the 20,000 most common ones, 5 had no entry; none of the 235 answers was wrong and about 5 were
 imprecise, judged while reading them. In an earlier sample of rarer words (places 10,000 to 40,000), 3 of 265 answers were
-wrong. Beyond that, expect more errors.
+wrong. Beyond that, expect more errors. Of 220 random phrases (entries with several words), about 3 were wrong and 10
+imprecise; these are corrected.

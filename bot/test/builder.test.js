@@ -5,7 +5,21 @@ import { assignIds, commonsPath } from '../scripts/dictionary/export.mjs';
 import { germanForms, russianNoun } from '../scripts/dictionary/inflect.mjs';
 import { articleByRule, compoundArticle, isAdjectivalNoun, merge, smallLetter, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
 import { applyArticles, applyReviewed, carryArticles, parseMeanings, parseReviewed, readArticles, readReviewed } from '../scripts/dictionary/review.mjs';
-import { addProposedForms, balanceLanguages, decent, dropHidingForms, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
+import {
+  addPhrasePairs,
+  addProposedForms,
+  balanceLanguages,
+  decent,
+  dropHidingForms,
+  dropRareReadings,
+  keyOf,
+  mergeAbbreviations,
+  mergePhrases,
+  proposeGermanForms,
+  proposeJoinedForms,
+  proposePhraseForms,
+  takeApart,
+} from '../scripts/dictionary/rows.mjs';
 import { parseGermanPage } from '../scripts/dictionary/wiktionary.mjs';
 import { audioUrl, headword, rankRows, splitMeanings } from '../src/words.js';
 
@@ -21,6 +35,8 @@ test('hand-checked lines: meanings, word class, place, removal', () => {
   assert.deepEqual([last.first, last.last], [false, true]);
   assert.equal(gone.remove, true);
   assert.throws(() => parseReviewed('der Laster: грузовик'), /Cannot read the line/);
+  // "\\," is a comma inside one translation
+  assert.deepEqual(splitMeanings(parseMeanings('мал\\, да удал, хорош').tr), [['мал,\u00a0да удал', 'хорош']]);
 });
 
 test('hand-checked lists: every line can be read and is written in the right alphabet', () => {
@@ -292,6 +308,77 @@ test('Russian entries get the article of the German entry', () => {
   rows.push({ lang: 'ru', tr: 'das Kilometer', main: 1, checked: true });
   carryArticles(rows, german);
   assert.deepEqual(rows.map((r) => r.tr), ['der Kilometer', 'das See', 'die Wunder', 'das Kondom; der Gummi', 'zeigen; zeigen, was man kann', 'das Kilometer']);
+});
+
+test('phrases: the article, and what they are called without it', () => {
+  assert.deepEqual(takeApart('der trockene Humor'), { article: 'der', lemma: 'trockene Humor', forms: ['trockener humor'] });
+  assert.deepEqual(takeApart('das lebende Fossil').forms, ['lebendes fossil']);
+  assert.deepEqual(takeApart('die üblichen Verdächtigen').forms, ['übliche verdächtigen']);
+  assert.deepEqual(takeApart('die Wahrheit sagen'), { article: 'die', lemma: 'Wahrheit sagen', forms: [] });
+  for (const head of ['das heißt', 'das letzte Wort haben', 'klein, aber fein', 'gehen']) assert.deepEqual(takeApart(head), { article: '', lemma: head, forms: [] });
+
+  // a hand-checked line corrects such an entry instead of adding a second one
+  const rows = applyReviewed([row('der', 'trockene Humor', 'сухой юмор')], 'der trockene Humor = тонкий юмор', 'de', () => 3);
+  assert.deepEqual(seen(rows), ['der trockene Humor = тонкий юмор']);
+  const wrong = applyReviewed([row('die', 'gelber Tee', 'жёлтый чай')], 'die gelber Tee = -\nder gelbe Tee = жёлтый чай', 'de', () => 3);
+  assert.deepEqual(seen(wrong), ['der gelbe Tee = жёлтый чай']);
+});
+
+test('phrases that only differ in capital letters are one entry', () => {
+  const out = mergePhrases([
+    row('das', 'Schwarze Loch', 'чёрная дыра; коллапсар', { weight: 0.1, forms: ['schwarzen lochs'] }),
+    row('das', 'schwarze Loch', 'чёрная дыра', { weight: 5, forms: ['schwarzes loch'] }),
+    row('der', 'Weg', 'путь'),
+    row('', 'weg', 'прочь'),
+  ]);
+  assert.deepEqual(seen(out), ['das schwarze Loch = чёрная дыра', 'der Weg = путь', 'weg = прочь']);
+  assert.deepEqual(out[0].forms, ['schwarzes loch', 'schwarzen lochs']);
+});
+
+test('phrases from the other direction of the dictionary', () => {
+  const ru = (lemma, tr, more) => ({ ...row('', lemma, tr, more), lang: 'ru', key: keyOf(lemma, 'ru'), cls: '' });
+  const russian = [
+    ru('иметь время', 'Zeit haben, frei haben; Lust haben'), // the second meaning is not on the card
+    ru('кто ищет, тот найдёт', 'wer suchet'), // cut at the comma
+    ru('правда', 'die reine Wahrheit'), // not a phrase
+    ru('плохая фраза', 'schlechter Satz'),
+    ru('мал, да удал', 'klein,\u00a0aber fein', { checked: true }),
+    ru('говорить правду', 'die Wahrheit sagen', { checked: true, weight: 2 }),
+  ];
+  const german = [row('', 'Zeit haben', 'иметь время')];
+  addPhrasePairs(german, russian, 'de', new Set(['schlechter satz'])); // removed by hand
+  assert.deepEqual(seen(german), ['Zeit haben = иметь время', 'die Wahrheit sagen = говорить правду', 'klein, aber fein = мал,\u00a0да удал', 'frei haben = иметь время']);
+  assert.equal(german[1].key, 'wahrheit sagen');
+
+  const out = [];
+  addPhrasePairs(out, [row('', 'in Angst versetzen', 'нагонять страх на кого-л.'), row('', 'was … angeht', 'что касается'), row('', 'ad hoc', 'ad hoc x')], 'ru');
+  assert.deepEqual(seen(out), ['нагонять страх = in Angst versetzen']);
+});
+
+test('phrases are found without "sich", "jemandem" and the article', () => {
+  const rows = [row('', 'sich die Zähne putzen', 'чистить зубы'), row('', 'jemandem die Daumen drücken', 'держать кулаки'), row('', 'Zähne putzen', 'чистка зубов')];
+  rows.push({ ...row('', 'обратить внимание на что-либо', 'auf etwas achten'), lang: 'ru' });
+  proposePhraseForms(rows);
+  addProposedForms(rows);
+  assert.deepEqual(rows.map((r) => r.forms), [['die zähne putzen'], ['die daumen drücken', 'daumen drücken'], [], ['обратить внимание']]);
+});
+
+test('spellings without spaces, hyphens and apostrophes', () => {
+  const rows = [
+    row('', "wie geht's", 'как дела'),
+    row('', 'wie geht es dir', 'как у тебя дела'),
+    row('die', 'U-Bahn', 'метро', { forms: ['u-bahnen', '-'] }),
+    row('', 'zu Hause', 'дома'),
+    row('', 'zuhause', 'дома'), // has an entry of its own
+    row('der', 'Weg', 'путь', { forms: ['weges'] }),
+    row('', 'ohne Übersetzung', ''),
+    row('', 'm-m', 'мадам'), // too short
+    row('', 'ge-...-t', 'корень'),
+  ];
+  proposePhraseForms(rows);
+  proposeJoinedForms(rows);
+  addProposedForms(rows);
+  assert.deepEqual(rows.map((r) => r.forms), [['wie geht es', 'wiegehts', 'wiegehtes'], ["wie geht's dir", 'wiegehtesdir', 'wiegehtsdir'], ['u-bahnen', 'ubahn', 'ubahnen'], [], [], ['weges'], [], [], []]);
 });
 
 test('abbreviations: one entry, found in every spelling', () => {

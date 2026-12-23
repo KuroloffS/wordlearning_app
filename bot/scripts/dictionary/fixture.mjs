@@ -13,6 +13,8 @@ Schmetterling, Bildband, Vorgeschmack, Ratschlag, Fahrrad, fahren, Fahrrad fahre
 Bank, Band, Blog, wissen, weiß, arm, Arm, Angestellte, Krankenhaus, Fernseher, Geschäft, hallo, Hut, Zwiebel, Bogen, machen
 Einführung, Seminar, Austausch, Programm, Bus
 guten Morgen, wie geht's, mit freundlichen Grüßen, z. B., die Nase voll haben, der Reihe nach, das heißt
+klein aber fein, мал да удал, поживём — увидим, so, wie, so wie, Wahrheit sagen, trockener Humor
+U-Bahn, E-Mail, Hauskatze, Krankenhaus, auf jeden Fall, кто-то, какой-то, никто, немой, по-немецки, по-английски
 дом, кошка, собака, солнце, яблоко, мышь, книга, вода, один, два, три, улица, ключ, быстрый, красивый, предвкушение
 учить, говорить, идти, радоваться, держаться, вставать, делать, сделать, мыться, лук, замок, всё, все, мир, привет, молоко
 доброе утро, как дела, у меня нет времени

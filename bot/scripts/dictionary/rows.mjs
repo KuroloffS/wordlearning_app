@@ -1,12 +1,33 @@
 // Turns the merged dictionaries into the rows of the bot's own dictionary table (public.dictionary).
+import { asOne, headword, joined, plainSpaces, splitMeanings, withoutPunctuation } from '../../src/words.js';
 import { germanForms, russianAdjective, russianNoun } from './inflect.mjs';
 import { GERMAN_FORMS, NOT_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
 import { meanings, russianKey, russianSpelling, shown } from './merge.mjs';
 
 const MAIN_SHARE = 0.4; // a second meaning this strong (compared with the first) is shown on the card, too
 
-/** Search key: small letters, plain apostrophe, no "!" or "?" at the end, for Russian also е for ё (like dictionaryKey in src/words.js). */
-export const keyOf = (word, lang) => (lang === 'ru' ? russianKey(word) : word.toLowerCase().replace(/(?<=\S)\s*[!?]+$/, '')).replace(/[’‘ʼ`´]/g, "'");
+/**
+ * Search key: small letters, plain apostrophe, no punctuation between words, no "!" or "?" at the end, for Russian also е
+ * for ё (like dictionaryKey in src/words.js).
+ */
+export function keyOf(word, lang) {
+  const w = withoutPunctuation(word).replace(/[’‘ʼ`´]/g, "'");
+  return lang === 'ru' ? russianKey(w) : w.toLowerCase().replace(/(?<=\S)\s*[!?]+$/, '');
+}
+
+/**
+ * The article of a German noun or of a phrase that begins with one, and what it is called without it: "der trockene
+ * Humor" → der, "trockene Humor", also "trockener Humor"; "die Wahrheit sagen" → die, "Wahrheit sagen". But "das heißt"
+ * and "das ist richtig" stay as they are.
+ */
+export function takeApart(head) {
+  const [, article = '', lemma] = head.match(/^(?:(der|die|das) (?=\p{Lu}|\p{L}$|(?:\p{Ll}[\p{L}-]*en? )+\p{Lu}\S*$))?(.+)$/u);
+  const words = lemma.split(' ');
+  const [from, to] = { der: [/e$/, 'er'], das: [/e$/, 'es'], die: [/en$/, 'e'] }[article] ?? [];
+  for (let i = 0; from?.test(words[i]) && (/^\p{Lu}/u.test(words[i + 1] ?? '') || from.test(words[i + 1] ?? '')); i++) words[i] = words[i].replace(from, to);
+  const other = words.join(' ');
+  return { article, lemma, forms: other === lemma ? [] : [keyOf(other, 'de')] };
+}
 
 /** Leaves out words that say the same as an earlier one: "привет!" after "привет", "Englisch" next to "das Englisch". */
 function withoutRepeats(list, name) {
@@ -69,7 +90,7 @@ function translationFields(ranked, { name = false } = {}) {
     (i < main ? first : others).push(head);
     others.push(...rest);
   });
-  return { tr: [...first, ...others].map((g) => g.join(', ')).join('; '), main, score: ranked[0]?.score ?? 0 };
+  return { tr: [...first, ...others].map((g) => g.map(asOne).join(', ')).join('; '), main, score: ranked[0]?.score ?? 0 };
 }
 
 /** Decides between look-alikes: how common the word is and, less, how sure its translation is. */
@@ -102,8 +123,8 @@ function ownFrequencies(rows, zipf, letterCase, readings) {
     }
     // The list writes ss for ß, so "rußen" would be as common as "Russen".
     if (z && r.key.includes('ß')) z += Math.log10((seen(r.key) + 0.3) / (seen(r.key) + seen(r.key.replace(/ß/g, 'ss')) + 0.6));
-    // Surnames ("Wolf") and abbreviations ("FEHLER") after the ordinary word, but "Schweden" is a country before it is a form of Schwede.
-    if ((r.name || /\p{Lu}.*\p{Lu}/u.test(r.lemma)) && all.some((x) => x !== r && isNoun(x) && !x.name && x.tr && (x.key === r.key || !isKnownName(r)))) z -= 2;
+    // Surnames ("Wolf") and abbreviations ("FEHLER", not "E-Mail") after the ordinary word, but "Schweden" is a country before it is a form of Schwede.
+    if ((r.name || /\p{Lu}[^\s-]*\p{Lu}/u.test(r.lemma)) && all.some((x) => x !== r && isNoun(x) && !x.name && x.tr && (x.key === r.key || !isKnownName(r)))) z -= 2;
     base.set(r, Math.max(0, z));
   }
   const out = new Map();
@@ -239,7 +260,7 @@ export function russianRows(merged, forms, { zipf, sound, headwords, bases, germ
   const addForms = (word, list) => {
     const key = spelling.keyOf(word);
     if (!formsOf.has(key)) formsOf.set(key, new Set());
-    for (const f of list) formsOf.get(key).add(russianKey(f));
+    for (const f of list) formsOf.get(key).add(keyOf(f, 'ru'));
   };
   const not = (word) => new Set((NOT_FORMS[word] ?? '').split(' '));
   for (const { word, given } of forms) addForms(word, given.filter((f) => !not(word).has(f)));
@@ -248,7 +269,7 @@ export function russianRows(merged, forms, { zipf, sound, headwords, bases, germ
   for (const [id, list] of formsOf) if (merged.get(id)?.own) for (const f of list) if (f !== russianKey(id)) inflected.add(f);
   const rows = [];
   for (const [id, r] of merged) {
-    const key = russianKey(r.word);
+    const key = keyOf(r.word, 'ru');
     // "-ость" is an ending; "страны" only occurs as a translation of a German plural, the entry is "страна".
     if (/^-|-$/.test(key) || (!r.own && inflected.has(key))) continue;
     // Words that can be a plural keep "die Haare" next to "das Haar" (волосы).
@@ -362,7 +383,7 @@ export function proposeGermanForms(rows, zipf) {
  */
 export function mergeAbbreviations(rows) {
   const spaced = (w) => w.replace(/\.\s*(?=\p{L})/gu, '. ');
-  const joined = (w) => w.replace(/\.\s*(?=\p{L})/gu, '.');
+  const tight = (w) => w.replace(/\.\s*(?=\p{L})/gu, '.');
   const byKey = new Map();
   for (const r of rows) if (r.key.includes('.') && !(byKey.get(r.key)?.tr)) byKey.set(r.key, r);
   return rows.filter((r) => {
@@ -373,10 +394,91 @@ export function mergeAbbreviations(rows) {
       right.weight = Math.max(right.weight, r.weight);
       return false;
     }
-    const spellings = [r.key, spaced(r.key), joined(r.key)];
+    const spellings = [r.key, spaced(r.key), tight(r.key)];
     r.more = [...(r.more ?? []), ...new Set([...spellings, ...spellings.map((w) => w.replace(/(?<=\p{L})\.$/u, ''))])].filter((w) => w !== r.key);
     return true;
   });
+}
+
+const OBJECT = '(?:sich|jemand(?:en|em|es)?|etwas)';
+const LEADING = [new RegExp(`^${OBJECT}(?:/${OBJECT})* `), /^(?:der|die|das) /];
+/** "нагонять страх на кого-л." → "нагонять страх" */
+const withoutObject = (w) => w.replace(/(?: (?:на|в|во|о|об|у|к|с|со|за|из|по|для|от|над|под|без|про|перед))? \S+-(?:либо|нибудь|л)\.?$/, '');
+
+/** Proposes for a phrase what people type of it: "(sich) die Zähne putzen", "(jemandem) die Daumen drücken", "обратить внимание (на что-либо)". */
+export function proposePhraseForms(rows) {
+  for (const r of rows) {
+    if (!r.tr || !r.key.includes(' ')) continue;
+    const more = [];
+    let rest = r.key;
+    if (r.lang === 'ru') more.push(withoutObject(rest));
+    else for (const first of [LEADING[0], ...LEADING]) more.push((rest = rest.replace(first, '')));
+    // "wie geht's dir" for "wie geht es dir", "wie geht es" for "wie geht's"
+    if (r.lang === 'de') for (const w of [r.key, ...more]) more.push(w.replace(/(\p{L}) es(?= |$)/u, "$1's"), w.replace(/(\p{L})'s(?= |$)/u, '$1 es'));
+    const usable = [...new Set(more)].filter((f) => f !== r.key && f.includes(' '));
+    if (usable.length) r.more = [...(r.more ?? []), ...usable];
+  }
+}
+
+/**
+ * Proposes the spellings without spaces, hyphens and apostrophes: "aufjedenfall", "ubahn", "незнаю". The bot looks for them
+ * also if somebody types "U Bahn", "wie gehts" or "кто то" (`joined` in src/words.js). Short ones would catch other words:
+ * "дра" from "д-р", "get" from "ge-...-t".
+ */
+export function proposeJoinedForms(rows) {
+  for (const r of rows) {
+    const { length } = joined(r.key);
+    if (!r.tr || length === r.key.length || length < 4 || /^-|-$|\.\.|…/.test(r.key)) continue;
+    const spellings = [r.key, ...(r.more ?? []), ...(r.key.includes(' ') || length < 5 ? [] : r.forms)];
+    r.more = [...(r.more ?? []), ...new Set(spellings.map(joined).filter((f) => f.length > 2 && f.length <= 40))];
+  }
+}
+
+/** Makes one entry of phrases that only differ in capital letters: "das schwarze Loch" and "das Schwarze Loch". */
+export function mergePhrases(rows) {
+  const first = (r) => splitMeanings(r.tr)[0]?.[0];
+  const best = new Map(); // article, key and translation → row
+  const same = (r) => `${r.article.split('/')[0]}|${r.key}|${first(r)}`;
+  for (const r of [...rows].sort((a, b) => b.weight - a.weight)) if (r.tr && r.key.includes(' ') && !best.has(same(r))) best.set(same(r), r);
+  return rows.filter((r) => {
+    const kept = best.get(same(r));
+    if (!kept || kept === r || !r.tr) return true;
+    kept.forms = [...new Set([...kept.forms, ...r.forms])];
+    return false;
+  });
+}
+
+/**
+ * Adds phrases that only occur as the translation of a phrase: "die Wahrheit sagen" comes from the line "говорить правду =
+ * die Wahrheit sagen". `others` are the rows of the other language, `removed` the keys of entries that the hand-checked
+ * lists remove. Many sources cut proverbs at the comma ("wer suchet"), so proverbs are only taken from hand-checked entries.
+ */
+export function addPhrasePairs(rows, others, lang, removed = new Set()) {
+  const known = new Set(removed);
+  for (const r of rows) for (const w of [r.key, ...r.forms]) known.add(w);
+  const sure = (r) => r.checked || !/[,—–?]/.test(r.lemma);
+  const gap = /…|\.{3}|(?:^|\s)-\p{L}/u; // "was … angeht", "ge-...-t"
+  const phrases = others.filter((r) => r.tr && r.key.includes(' ') && !gap.test(r.lemma) && sure(r));
+  phrases.sort((a, b) => Number(Boolean(b.checked)) - Number(Boolean(a.checked)) || b.weight - a.weight);
+  const found = new Map(); // key → new row and the entries it is a translation of
+  for (const r of phrases) {
+    const words = splitMeanings(r.tr).slice(0, Math.max(1, r.main)).flatMap((m) => m.slice(0, 2)).map(plainSpaces);
+    for (const word of words) {
+      const { article, lemma, forms } = lang === 'de' ? takeApart(word) : { article: '', lemma: withoutObject(word), forms: [] };
+      const key = keyOf(lemma, lang);
+      if (!key.includes(' ') || (lang === 'ru' && !/[а-я]/.test(key)) || gap.test(lemma) || known.has(key) || known.has(keyOf(word, lang))) continue;
+      if (!found.has(key)) found.set(key, { article, lemma, forms, heads: [] });
+      const phrase = found.get(key);
+      if (article && !phrase.article) Object.assign(phrase, { article, lemma, forms });
+      const head = asOne(headword(r));
+      if (phrase.heads.length < 3 && !phrase.heads.includes(head)) phrase.heads.push(head);
+    }
+  }
+  for (const [key, { article, lemma, forms, heads }] of found) {
+    const cls = lang === 'ru' ? '' : article ? 'n' : 'o';
+    rows.push({ lang, key, lemma, article, cls, ipa: '', audio: '', tr: heads.join(', '), main: 1, weight: weigh(1, 0), sources: 0, forms });
+  }
+  return found.size;
 }
 
 /** Adds the proposed forms that no translated entry has yet: "folgende" stays with folgend, not folgen. */
@@ -384,6 +486,7 @@ export function addProposedForms(rows) {
   const known = new Set();
   for (const r of rows) if (r.tr) for (const w of r.loose ? r.forms : [r.key, ...r.forms]) known.add(w);
   for (const r of rows) {
+    r.forms = r.forms.map((f) => f.replace(/[’‘]/g, "'")).filter((f) => /[\p{L}\p{N}]/u.test(f)); // "-" stands for a missing form
     const more = (r.more ?? []).filter((f) => !known.has(f));
     if (more.length) r.forms = [...new Set([...r.forms, ...more])];
     delete r.more;

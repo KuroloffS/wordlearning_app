@@ -2,15 +2,20 @@
 // Russian, with or without their own translation. The answers come from the bot's own dictionary. Machine translation
 // only fills in for phrases, compounds and entries without a translation, and such cards are marked (`machine`).
 // A single word that the dictionary doesn't know is never saved by itself: it is most likely misspelt.
+import { BETWEEN_VARIANTS } from '../../js/srs.js';
 import { langOf, splitArticle, stripArticle, isSentence } from './translate.js';
 import {
   agrees,
+  asOne,
   audioUrl,
   cardTranslation,
   compoundSplits,
   dictionaryKey,
   dictionaryKeys,
   headword,
+  isOneTranslation,
+  isRespelled,
+  joined,
   nearKeys,
   rankRows,
   readLines,
@@ -19,6 +24,7 @@ import {
   soundsLike,
   splitMeanings,
   typos,
+  wordsOf,
 } from './words.js';
 
 const MAX_MACHINE = 10; // machine translations per message (the service has a daily limit)
@@ -93,10 +99,17 @@ export function createLibrary({ db, translate = null }) {
    */
   async function entries(text, lang = langOf(text)) {
     const ways = readings(text, lang);
-    const found = await find(ways.flatMap((w) => w.keys));
+    // "кто то", "U Bahn", "wie gehts": the same without spaces and hyphens. But "Haus, Katze" isn't die Hauskatze.
+    const isList = /[,;/]|\s[—–-]\s/.test(text);
+    const respelled = isList ? [] : ways.filter((w) => joined(w.keys[0]) !== w.keys[0]);
+    const found = await find([...ways.flatMap((w) => w.keys), ...respelled.flatMap((w) => w.keys.map(joined))]);
     let untranslated = { rows: [], likely: [] };
-    for (const way of ways) {
-      const all = way.keys.flatMap((k) => found.get(k) ?? []).filter((r) => r.lang === lang && (!way.only || r.cls === way.only));
+    const attempts = [
+      ...ways.map((way) => ({ way, list: way.keys.flatMap((k) => found.get(k) ?? []) })),
+      ...respelled.map((way) => ({ way, list: way.keys.flatMap((k) => (found.get(joined(k)) ?? []).filter((r) => r.tr && isRespelled(r, k))) })),
+    ];
+    for (const { way, list } of attempts) {
+      const all = list.filter((r) => r.lang === lang && (!way.only || r.cls === way.only));
       const rows = rankRows([...new Map(all.map((r) => [r.id, r])).values()], way.text, lang);
       if (!rows.length) continue;
       const result = { rows, likely: rankRows(rows, way.text, lang, LIKELY).filter((r) => r.tr).slice(0, 3) };
@@ -114,8 +127,8 @@ export function createLibrary({ db, translate = null }) {
     const { rows } = await entries(word);
     const { article, rest } = splitArticle(word);
     const fitting = article ? rows.filter((r) => r.article.split('/').includes(article) || r.key.startsWith(`${article} `)) : rows;
-    const spellings = new Set([dictionaryKey(word), ...dictionaryKeys(rest, langOf(word))]);
-    const meant = fitting.find((r) => spellings.has(r.key) && agrees(r, translation));
+    const spellings = new Set([dictionaryKey(word), ...dictionaryKeys(rest, langOf(word))].map(joined));
+    const meant = fitting.find((r) => spellings.has(joined(r.key)) && agrees(r, translation));
     if (meant) return meant;
     const exact = fitting.filter((r) => r.key === dictionaryKey(rest) || r.key === dictionaryKey(word));
     return new Set(exact.map((r) => headword(r).toLowerCase())).size === 1 ? exact[0] : null;
@@ -174,8 +187,8 @@ export function createLibrary({ db, translate = null }) {
       const translation = n ? splitMeanings(row.tr)[n - 1]?.slice(0, 3).join(', ') : cardTranslation(row);
       return translation ? { word: headword(row, typed), translation, ...sound(row) } : null;
     }
-    const word = splitMeanings(row.tr).flat()[Math.max(0, n - 1)];
-    return word ? { word, translation: headword(row, typed), ...sound(await exactEntry(word, headword(row))) } : null;
+    const word = wordsOf(row)[Math.max(0, n - 1)];
+    return word ? { word, translation: asOne(headword(row, typed)), ...sound(await exactEntry(word, asOne(headword(row)))) } : null;
   }
 
   /** The ways `rows` could fill the card, without the one it has now: [{ id, n, word, translation }]. */
@@ -189,7 +202,7 @@ export function createLibrary({ db, translate = null }) {
     };
     for (const row of rows) {
       const meanings = splitMeanings(row.tr);
-      if (row.lang !== learn) meanings.flat().forEach((word, i) => add(row, i + 1, word, headword(row)));
+      if (row.lang !== learn) wordsOf(row).forEach((word, i) => add(row, i + 1, word, asOne(headword(row))));
       else if (meanings.length) {
         add(row, 0, headword(row), cardTranslation(row));
         if (meanings.length > 1) meanings.forEach((m, i) => add(row, i + 1, headword(row), m.slice(0, 3).join(', ')));
@@ -203,7 +216,8 @@ export function createLibrary({ db, translate = null }) {
     const { article, rest } = splitArticle(word);
     const given = splitArticle(typed).article;
     if (article && given && given !== article) return true;
-    return !readings(typed).some((r) => r.keys.includes(dictionaryKey(rest)) || r.keys.includes(dictionaryKey(word)));
+    const same = [rest, word].map((w) => joined(dictionaryKey(w)));
+    return !readings(typed).some((r) => r.keys.some((k) => same.includes(joined(k))));
   }
   const withForm = (card, typed) => (langOf(typed) === langOf(card.word) && renamed(typed, card.word) ? { ...card, from: typed } : card);
 
@@ -248,7 +262,7 @@ export function createLibrary({ db, translate = null }) {
     }
     if (!answer) return { failed: typed };
     if (lang === 'ru') answer = await inGerman(answer, text);
-    const [word, translation] = lang === learn ? [text, answer] : [answer, text];
+    const [word, translation] = lang === learn ? [text, asOne(answer)] : [answer, asOne(text)];
     const entry = lang === learn ? row : /\s/.test(stripArticle(word)) ? null : await exactEntry(word, translation);
     return withForm({ word, translation, ...sound(entry), enriched: true, machine: true }, typed);
   }
@@ -307,20 +321,26 @@ export function createLibrary({ db, translate = null }) {
   /** A line without a translation: a word, a phrase, forms of one word, or a list of words. */
   async function lookUp({ text, parts = [] }, learn, budget) {
     const [whole, ...each] = await Promise.all([text, ...parts].map((s) => entries(s)));
-    if (whole.rows.length || !parts.length) return settle(text, whole, learn, budget);
+    // "klein, aber fein" is an entry, but "so, wie" are two words, although there is also an entry "so wie".
+    const [best] = whole.rows;
+    const listFirst = best?.key === dictionaryKey(text) && text.includes(',') && !/[,—–]/.test(best.lemma);
+    if ((best && !listFirst) || !parts.length) return settle(text, whole, learn, budget);
     const one = commonEntry(each);
     if (one) return fromEntries(parts[0], { rows: [one], likely: [one] }, learn, budget);
     const known = each.filter((e) => e.rows.length).length;
     const longest = Math.max(...parts.map((s) => s.split(/\s+/).length));
     const isList = longest <= 3 && (known === parts.length || (parts.length > 2 ? known >= parts.length / 2 : known > 0 && longest === 1));
-    return isList ? Promise.all(parts.map((s, i) => settle(s, each[i], learn, budget))) : unknown(text, learn, budget);
+    return isList ? Promise.all(parts.map((s, i) => settle(s, each[i], learn, budget))) : settle(text, whole, learn, budget);
   }
 
   /** The user's own pair, completed with article, transcription and recording. */
   async function own({ word, translation, example = '' }, budget = { near: 0 }) {
     const [row, back] = await Promise.all([exactEntry(word, translation), langOf(translation) === 'de' ? exactEntry(translation, word) : null]);
     // The headword also corrects capital letters and spelling ("strasse"), but never an article that the user typed.
-    const card = { word: row ? headword(row, word) : word, translation: back ? headword(back, translation) : translation, example, ...sound(row), enriched: true };
+    let meaning = translation;
+    if (back && (back.lemma.includes(',') || !translation.includes(','))) meaning = asOne(headword(back, translation));
+    else if (row && isOneTranslation(row, translation)) meaning = asOne(translation); // "мал, да удал"
+    const card = { word: row ? headword(row, word) : word, translation: meaning, example, ...sound(row), enriched: true };
     const bare = stripArticle(word);
     if (row || /\s/.test(bare)) return card;
     const known = (await entries(word)).rows.length > 0;
@@ -339,7 +359,9 @@ export function createLibrary({ db, translate = null }) {
 
   async function pair(item, learn, budget) {
     if (item.parts) {
-      const one = commonEntry(await Promise.all(item.parts.map((s) => entries(s))));
+      const [whole, ...each] = await Promise.all([item.line, ...item.parts].map((s) => entries(s)));
+      if (whole.rows[0]?.tr) return fromEntries(item.line, whole, learn, budget); // "поживём — увидим"
+      const one = commonEntry(each);
       if (one) return fromEntries(item.parts[0], { rows: [one], likely: [one] }, learn, budget);
     }
     return own(orient(item, learn), budget);
@@ -401,7 +423,7 @@ export function createLibrary({ db, translate = null }) {
       if (rows.length) return choices(rows, learn, card);
       const word = await entries(card.word);
       if (word.likely.length) return choices(word.likely, learn, card);
-      return choices((await entries(card.translation.split(/[,;]/)[0])).likely, learn, card);
+      return choices((await entries(card.translation.split(BETWEEN_VARIANTS)[0])).likely, learn, card);
     },
 
     /** The card for option `n` of an entry (0: the usual one), or null. */

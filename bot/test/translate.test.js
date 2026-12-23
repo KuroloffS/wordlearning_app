@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTranslator, isSentence, splitArticle, stripArticle, langOf, mapLimit } from '../src/translate.js';
+import { createTranslator, isSentence, splitArticle, stripArticle, langOf, mapLimit, refusal } from '../src/translate.js';
 import { createAudioFetcher, USER_AGENT } from '../src/audio.js';
 
 const response = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -37,6 +37,70 @@ test('MyMemory: picks a usable answer in the target language', async () => {
   const u = new URL(urls[0]);
   assert.equal(u.searchParams.get('langpair'), 'de|ru');
   assert.equal(u.searchParams.get('de'), 'bot@example.com');
+});
+
+test('MyMemory: marks of other translation programs are removed', async () => {
+  const answers = {
+    'Ich habe morgen einen Termin beim Arzt': [{ translation: 'Завтра я иду на #прием# к врачу.', match: 0.95 }, { translation: 'Завтра у меня назначена встреча с врачом', match: 0.85 }],
+    Startseite: matches('<b>главная страница</b>'),
+    'neue Nachrichten': matches('{0} новые  &lt;i&gt;сообщения&lt;/i&gt;'),
+    'Ich lerne C#': matches('Я учу C#'),
+  };
+  const fetch = async (url) => response(200, { responseStatus: 200, responseData: {}, matches: answers[new URL(url).searchParams.get('q')] });
+  const translate = createTranslator({ fetch });
+  assert.equal(await translate('Ich habe morgen einen Termin beim Arzt', 'ru'), 'Завтра я иду на прием к врачу');
+  assert.equal(await translate('Startseite', 'ru'), 'главная страница');
+  assert.equal(await translate('neue Nachrichten', 'ru'), 'новые сообщения');
+  assert.equal(await translate('Ich lerne C#', 'ru'), 'я учу C#'); // the user's own "#" stays
+});
+
+test('MyMemory: an answer that repeats the question keeps the rest, a sentence gets its capital letter', async () => {
+  const answers = {
+    'Schönen Feierabend': matches('Schönen Feierabend (Хорошего вечера после рабочего дня)'),
+    'Star Trek sehen': matches('смотреть «Звёздный путь» (Star Trek sehen)'),
+    'gute Fahrt': matches('gute Fahrt – счастливого пути'),
+    'Deep Purple hören': matches('слушать группу Deep Purple hören'),
+    'Ich habe heute Zahnschmerzen': matches('у меня сегодня болит зуб'),
+    'У меня болит зуб': matches('ich habe Zahnschmerzen'),
+  };
+  const fetch = async (url) => response(200, { responseStatus: 200, responseData: {}, matches: answers[new URL(url).searchParams.get('q')] });
+  const translate = createTranslator({ fetch });
+  assert.equal(await translate('Schönen Feierabend', 'ru'), 'хорошего вечера после рабочего дня');
+  assert.equal(await translate('Star Trek sehen', 'ru'), 'смотреть «Звёздный путь»');
+  assert.equal(await translate('gute Fahrt', 'ru'), 'счастливого пути');
+  assert.equal(await translate('Deep Purple hören', 'ru'), 'слушать группу Deep Purple hören'); // part of the answer, not a repetition
+  assert.equal(await translate('Ich habe heute Zahnschmerzen', 'ru'), 'У меня сегодня болит зуб');
+  assert.equal(await translate('У меня болит зуб', 'de'), 'Ich habe Zahnschmerzen');
+});
+
+test('MyMemory: one more try if the service is busy, none if the daily quota is used up', async () => {
+  let asked = 0;
+  const busy = (times, body = {}) => createTranslator({
+    pauseMs: 1,
+    fetch: async () => (++asked <= times ? response(429, body) : response(200, { responseStatus: 200, responseData: { translatedText: 'кошка' } })),
+  });
+  assert.equal(await busy(1)('Katze', 'ru'), 'кошка');
+  assert.equal(asked, 2);
+  asked = 0;
+  await assert.rejects(busy(9)('Katze', 'ru'), /HTTP 429/);
+  assert.equal(asked, 2);
+  asked = 0;
+  const quota = { quotaFinished: null, responseDetails: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY.' };
+  await assert.rejects(busy(9, quota)('Katze', 'ru'), /HTTP 429/);
+  assert.equal(asked, 1);
+  // through the database: the status comes with the answer
+  const relayed = [];
+  const translate = createTranslator({
+    pauseMs: 1,
+    relay: async () => {
+      relayed.push('relay');
+      if (relayed.length === 1) throw refusal(429, null, 'MyMemory through the database: HTTP 429');
+      return { responseStatus: 200, responseData: { translatedText: 'собака' } };
+    },
+    fetch: async () => (relayed.push('direct'), response(500, {})),
+  });
+  assert.equal(await translate('Hund', 'ru'), 'собака');
+  assert.deepEqual(relayed, ['relay', 'direct', 'relay']);
 });
 
 test('MyMemory: the request goes through the database first, then directly', async () => {

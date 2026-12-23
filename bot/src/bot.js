@@ -1,5 +1,6 @@
 import { Bot, InlineKeyboard, Keyboard, InputFile, GrammyError } from 'grammy';
 import {
+  BETWEEN_VARIANTS,
   GRADES,
   DAY,
   DEFAULT_INTERVALS,
@@ -84,7 +85,7 @@ export function gradeAnswer(input, expected) {
   const g = gradeTypedAnswer(input, expected);
   if (g !== GRADES.AGAIN) return g;
   const bare = (s) => normalizeAnswer(stripArticle(s).replace(/^sich\s+/i, ''));
-  const variants = String(expected).split(/[,;/]/).map(bare).filter(Boolean);
+  const variants = String(expected).split(BETWEEN_VARIANTS).map(bare).filter(Boolean);
   return variants.includes(bare(input)) ? GRADES.HARD : g;
 }
 

@@ -8,6 +8,9 @@ import {
   dictionaryKey,
   dictionaryKeys,
   headword,
+  isOneTranslation,
+  isRespelled,
+  joined,
   looksLikeWord,
   nearKeys,
   rankRows,
@@ -17,6 +20,7 @@ import {
   reflexiveVerb,
   splitMeanings,
   typos,
+  wordsOf,
 } from '../src/words.js';
 import { WORDS } from './helpers.js';
 
@@ -35,6 +39,24 @@ test('search keys: small letters, ё, stress marks, apostrophes, final marks, ot
   assert.deepEqual(dictionaryKeys('schoen'), ['schoen', 'schön']);
   assert.ok(!dictionaryKeys('neue').includes('neü'));
   assert.deepEqual(dictionaryKeys('лёд'), ['лед']);
+  // punctuation between words, which people leave out
+  assert.equal(dictionaryKey('Klein, aber fein!'), 'klein aber fein');
+  assert.equal(dictionaryKey('поживём — увидим'), 'поживем увидим');
+  for (const text of ['sowohl … als auch', 'sowohl ... als auch', 'sowohl als auch']) assert.equal(dictionaryKey(text), 'sowohl als auch');
+  assert.deepEqual(['E-Mail', '3,5 Liter'].map((w) => dictionaryKey(w)), ['e-mail', '3,5 liter']);
+});
+
+test('other spaces, hyphens and apostrophes', () => {
+  for (const keys of [['wie gehts', "wie geht's"], ['кто то', 'кто-то', 'ктото'], ['u bahn', 'u-bahn']]) assert.equal(new Set(keys.map(joined)).size, 1);
+  const entry = (lemma) => ({ lemma, key: dictionaryKey(lemma) });
+  assert.ok(isRespelled(entry('U-Bahn'), 'u bahn'));
+  assert.ok(isRespelled(entry('sodass'), 'so dass'));
+  assert.ok(isRespelled(entry('поэтому'), 'по этому'));
+  assert.ok(isRespelled(entry('Hauskatze'), 'haus katze'));
+  assert.ok(!isRespelled(entry('Mitgefühl'), 'mit gefühl')); // with feeling
+  assert.ok(!isRespelled(entry('НАТО'), 'на то'));
+  assert.ok(!isRespelled(entry('немой'), 'не мой')); // not mine
+  assert.ok(!isRespelled(entry('снять'), 'с ними')); // "сними" is a form of it
 });
 
 test('ways to read a word from a word list', () => {
@@ -112,6 +134,14 @@ test('what goes on the card', () => {
   assert.ok(agrees({ tr: 'das Haus, das Heim' }, 'Haus'));
   assert.ok(!agrees(bank, 'дом'));
   assert.ok(!agrees(bank, ''));
+
+  // A no-break space after a comma: the comma belongs to the translation.
+  const proverb = { lemma: 'klein, aber fein', article: '', tr: 'мал,\u00a0да удал, хорош', main: 1 };
+  assert.deepEqual(splitMeanings(proverb.tr), [['мал,\u00a0да удал', 'хорош']]);
+  assert.deepEqual(wordsOf(proverb), ['мал, да удал', 'хорош']);
+  assert.ok(agrees(proverb, 'мал, да удал'));
+  assert.ok(!agrees(proverb, 'мал'));
+  assert.deepEqual(['мал да удал', 'хорош'].map((t) => isOneTranslation(proverb, t)), [true, false]);
 });
 
 test('addresses of recordings', () => {
@@ -161,6 +191,7 @@ test('lines of a message', () => {
   assert.equal(readLine('das Haus, -er').parts, undefined); // the ending of the plural is no word
   assert.equal(readLine('der/die Angestellte').parts, undefined);
   assert.deepEqual(readLine('gehen - ging - gegangen').parts, ['gehen', 'ging', 'gegangen']);
+  assert.equal(readLine('поживём — увидим').line, 'поживём — увидим');
   assert.equal(readLine('12345'), null);
   assert.equal(readLine('🙂'), null);
   assert.equal(readLine('https://example.com/haus'), null);

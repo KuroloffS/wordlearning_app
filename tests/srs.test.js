@@ -84,6 +84,9 @@ test('typed answers: variants, case, accents, typos', () => {
   assert.equal(gradeTypedAnswer('cafe', 'café'), GRADES.GOOD);
   assert.equal(gradeTypedAnswer('libary', 'library'), GRADES.HARD);
   assert.equal(gradeTypedAnswer('cat', 'dog'), GRADES.AGAIN);
+  assert.equal(gradeTypedAnswer('klein aber fein', 'klein,\u00a0aber fein'), GRADES.GOOD); // the comma belongs to the answer
+  assert.equal(gradeTypedAnswer('klein', 'klein,\u00a0aber fein'), GRADES.AGAIN);
+  for (const typed of ['из-за', 'из за', 'изза']) assert.equal(gradeTypedAnswer(typed, 'wegen; из-за'), GRADES.GOOD); // hyphens and spaces
   assert.equal(gradeTypedAnswer('', 'dog'), GRADES.AGAIN);
   assert.equal(gradeTypedAnswer('ca', 'cat'), GRADES.AGAIN); // short words must be exact
 });

@@ -1,7 +1,7 @@
 // Data access on top of Supabase (service_role key, server side only).
 // Timestamps go in and come out as milliseconds, so the scheduler in js/srs.js can use them directly.
 import { createClient } from '@supabase/supabase-js';
-import { mapLimit } from '../translate.js';
+import { mapLimit, refusal } from '../translate.js';
 
 const iso = (ms) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (v) => (v == null ? null : Date.parse(v));
@@ -271,8 +271,14 @@ export function createSupabaseDb(url, serviceKey) {
     /** MyMemory's answer, requested by the database (see createTranslator). */
     async machineTranslate(text, from, to, email) {
       const answer = check(await sb.rpc('machine_translate', { p_text: text, p_from: from, p_to: to, p_email: email ?? null }));
-      if (answer.status !== 200) throw new Error(`MyMemory through the database: ${answer.error ?? `HTTP ${answer.status}`}`);
-      return JSON.parse(answer.body);
+      if (answer.status === 200) return JSON.parse(answer.body);
+      let data = null;
+      try {
+        data = JSON.parse(answer.body);
+      } catch {
+        // an error page
+      }
+      throw refusal(answer.status, data, `MyMemory through the database: ${answer.error ?? `HTTP ${answer.status}`}`);
     },
 
     async getAppState(key) {

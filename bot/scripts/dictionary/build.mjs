@@ -7,8 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { cardTranslation, dictionaryKeys, rankRows } from '../../src/words.js';
 import { exportRows } from './export.mjs';
 import { merge } from './merge.mjs';
-import { applyArticles, applyReviewed, carryArticles, readArticles, readReviewed } from './review.mjs';
-import { addProposedForms, balanceLanguages, dropHidingForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
+import { applyArticles, applyReviewed, carryArticles, readArticles, readReviewed, removedKeys } from './review.mjs';
+import {
+  addPhrasePairs,
+  addProposedForms,
+  balanceLanguages,
+  dropHidingForms,
+  germanRows,
+  mergeAbbreviations,
+  mergePhrases,
+  proposeGermanForms,
+  proposeJoinedForms,
+  proposePhraseForms,
+  proposeRussianForms,
+  russianRows,
+} from './rows.mjs';
 import { loadSources } from './sources.mjs';
 
 /** All rows of one language, 'de' (German words with Russian translations) or 'ru'. */
@@ -23,16 +36,22 @@ export function buildRows(s, lang) {
   );
   applyArticles(german, readArticles());
   balanceLanguages(german);
-  let rows = german;
-  if (lang === 'ru') {
-    rows = russianRows(merged.ru, s.openRussianForms, { zipf: s.zipf.ru, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru });
-    rows = applyReviewed(rows, readReviewed('ru'), 'ru', s.zipf.ru);
-    carryArticles(rows, german);
-    proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, s.zipf.ru);
-  } else {
+  const russian = applyReviewed(
+    russianRows(merged.ru, s.openRussianForms, { zipf: s.zipf.ru, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru }),
+    readReviewed('ru'),
+    'ru',
+    s.zipf.ru,
+  );
+  carryArticles(russian, german);
+  let rows = mergePhrases(lang === 'ru' ? russian : german);
+  addPhrasePairs(rows, lang === 'ru' ? german : russian, lang, removedKeys(readReviewed(lang), lang));
+  if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, s.zipf.ru);
+  else {
     dropHidingForms(rows, s.readings.de);
     proposeGermanForms(rows, s.zipf.de);
   }
+  proposePhraseForms(rows);
+  proposeJoinedForms(rows);
   rows = mergeAbbreviations(rows);
   addProposedForms(rows);
   return rows;

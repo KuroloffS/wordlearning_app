@@ -7,6 +7,19 @@ const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;
 const decodeEntities = (s) =>
   s.replace(/&(?:amp|lt|gt|quot|apos|#39);/g, (m) => ENTITIES[m]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 
+/** The answers come from translation memories and can have the marks of other programs: "на #прием# к врачу", "<b>дом</b>", "{1}". */
+const unmark = (s, q) => (/[#*_{}<>]/.test(q) ? s : s.replace(/<[^<>]*>|\{[^{}]*\}|[#*_{}<>]/g, ''));
+
+/** Some answers repeat the question: "Schönen Feierabend (Хорошего вечера)", "Хорошего вечера – Schönen Feierabend". */
+function withoutQuestion(s, q) {
+  const at = s.toLowerCase().indexOf(q.toLowerCase());
+  if (at < 0) return s;
+  const before = s.slice(0, at).trim();
+  const after = s.slice(at + q.length).trim();
+  if (!before) return after.match(/^[–—=:-]\s*(.+)$/)?.[1] ?? after.match(/^\((.+)\)$/)?.[1] ?? s;
+  return /^\)?$/.test(after) ? (before.match(/^(.+?)\s*[–—=:(-]$/)?.[1] ?? s) : s;
+}
+
 export const isCyrillic = (s) => /[Ѐ-ӿ]/.test(String(s));
 /** 'ru' for Cyrillic text, 'de' otherwise (the bot only works with German and Russian). */
 export const langOf = (s) => (isCyrillic(s) ? 'ru' : 'de');
@@ -37,7 +50,7 @@ function choose(data, q, to) {
   const matches = Array.isArray(data.matches) ? data.matches : [];
   const answers = matches.filter((m) => Number(m?.match) >= 0.85).map((m) => m.translation); // 0.85: machine translation; less: another sentence
   const list = (answers.length ? answers : [data.responseData?.translatedText])
-    .map((a) => decodeEntities(String(a ?? '')).replace(/\s+/g, ' ').trim())
+    .map((a) => withoutQuestion(unmark(decodeEntities(String(a ?? '')), q).replace(/\s+/g, ' ').trim(), q))
     .filter((a) => fitsTarget(a, to) && a.toLowerCase() !== q.toLowerCase());
   const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const distance = (a) => list.reduce((sum, b) => sum + levenshtein(plain(a), plain(b)) / Math.max(a.length, b.length), 0);
@@ -46,8 +59,15 @@ function choose(data, q, to) {
   let out = best.text;
   if (!/[.!?…]$/.test(q)) out = out.replace(/(?<=\p{L}|\))[.!]+$/u, '');
   // Only sentences and names ("Карл Маркс") keep the capital letter; German nouns are left to the dictionary.
-  if (to === 'ru' && !isSentence(q) && !/^\p{Lu}\S*\s+\p{Lu}/u.test(out)) out = out.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase());
+  if (isSentence(q)) return out.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+  if (to === 'ru' && !/^\p{Lu}\S*\s+\p{Lu}/u.test(out)) return out.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLowerCase());
   return out;
+}
+
+/** An answer without a translation. `busy`: too many requests at this moment, so another try helps; a used-up daily quota isn't. */
+export function refusal(status, data, message = `MyMemory HTTP ${status}`) {
+  const quota = data?.quotaFinished || /ALL AVAILABLE FREE/i.test(`${data?.responseDetails} ${data?.responseData?.translatedText}`);
+  return Object.assign(new Error(message), { busy: status === 429 && !quota });
 }
 
 /**
@@ -55,31 +75,37 @@ function choose(data, q, to) {
  * Throws if the service can't be reached.
  * `relay(text, from, to, email)` asks through the database, whose address has a daily quota of its own. A direct
  * request is the second choice: the addresses of Edge Functions are shared, and their quota is usually used up.
+ * If the service is too busy, both are tried once more after `pauseMs`.
  * @param {{ fetch?: typeof globalThis.fetch, relay?: ((text: string, from: string, to: string, email?: string) => Promise<any>) | null,
- *   email?: string, timeoutMs?: number }} [options]
+ *   email?: string, timeoutMs?: number, pauseMs?: number }} [options]
  */
-export function createTranslator({ fetch: f = globalThis.fetch, relay = null, email, timeoutMs = 5000 } = {}) {
+export function createTranslator({ fetch: f = globalThis.fetch, relay = null, email, timeoutMs = 5000, pauseMs = 1000 } = {}) {
   async function direct(q, from, to) {
     let url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${encodeURIComponent(`${from}|${to}`)}`;
     if (email) url += `&de=${encodeURIComponent(email)}`;
     const res = await f(url, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+    if (!res.ok) throw refusal(res.status, await res.json().catch(() => null));
     return res.json();
   }
   return async function translate(text, to, from = to === 'ru' ? 'de' : 'ru') {
     const q = String(text).trim();
     if (!q || !['de', 'ru'].includes(to) || !['de', 'ru'].includes(from)) return null;
-    let problem = null;
-    for (const ask of relay ? [relay, direct] : [direct]) {
-      try {
-        const data = await ask(q, from, to, email);
-        if (!data.quotaFinished && Number(data.responseStatus) === 200) return choose(data, q, to);
-        problem = new Error(`MyMemory status ${data.responseStatus}`);
-      } catch (e) {
-        problem = e;
+    for (let again = false; ; again = true) {
+      let problem = null;
+      let busy = false;
+      for (const ask of relay ? [relay, direct] : [direct]) {
+        try {
+          const data = await ask(q, from, to, email);
+          if (!data.quotaFinished && Number(data.responseStatus) === 200) return choose(data, q, to);
+          problem = new Error(`MyMemory status ${data.responseStatus}`);
+        } catch (e) {
+          problem = e;
+          busy ||= Boolean(e.busy);
+        }
       }
+      if (again || !busy) throw problem;
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
     }
-    throw problem;
   };
 }
 

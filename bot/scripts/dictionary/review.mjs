@@ -1,17 +1,18 @@
 // Applies the hand-checked translations (reviewed.de.txt, reviewed.ru.txt) and articles (articles.de.txt) to the
 // dictionary rows.
 import { readFileSync } from 'node:fs';
-import { splitMeanings } from '../../src/words.js';
+import { stripArticle } from '../../src/translate.js';
+import { headword, splitMeanings, withoutPunctuation } from '../../src/words.js';
 import { GERMAN_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
-import { keyOf, weigh } from './rows.mjs';
+import { keyOf, takeApart, weigh } from './rows.mjs';
 
 const KNOWN_FORMS = { de: GERMAN_FORMS, ru: RUSSIAN_FORMS };
-const plain = (w) => w.toLowerCase().replace(/\s*[!?]+$/, '');
+const plain = (w) => withoutPunctuation(w.toLowerCase()).replace(/\s*[!?]+$/, '');
 const isUpper = (w) => /^\p{Lu}/u.test(w);
 
-/** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 } */
+/** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 }; "klein\, aber fein" is one translation. */
 export function parseMeanings(text) {
-  const [card, rest = ''] = text.split('|').map((x) => x.trim());
+  const [card, rest = ''] = text.replace(/\\,\s*/g, ',\u00a0').split('|').map((x) => x.trim());
   const split = (x) => x.split(';').map((m) => m.trim()).filter(Boolean);
   return { tr: [...split(card), ...split(rest)].join('; '), main: split(card).length };
 }
@@ -28,6 +29,9 @@ export function parseReviewed(text) {
   }
   return out;
 }
+
+/** Search keys of the entries that a list removes. */
+export const removedKeys = (text, lang) => new Set(parseReviewed(text).filter((e) => e.remove).map((e) => keyOf(e.head, lang)));
 
 /**
  * Changes `rows` in place and returns the new list. Words that are missing are added; `zipf` tells how common they are,
@@ -59,9 +63,9 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
   const list = parseReviewed(text);
   const heads = new Set(list.map((e) => e.head));
   for (const e of list) {
-    // "das Haus" and "das x", but not "das heißt", "die ganze Zeit" or "das Eis brechen".
+    // Some entries have the article in their name: "die ganze Zeit", "das Eis brechen".
     const phrase = lang === 'ru' || (byKey.get(keyOf(e.head, lang)) ?? []).some((r) => r.lemma === e.head);
-    const [, article = '', lemma] = phrase ? [null, '', e.head] : e.head.match(/^(?:(der|die|das) (?=\p{Lu}|\p{L}$))?(.+)$/u);
+    const { article, lemma, forms } = phrase ? { article: '', lemma: e.head, forms: [] } : takeApart(e.head);
     const key = keyOf(lemma, lang);
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
     // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.
@@ -69,6 +73,8 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
     // "ТВ" corrects the entry "тв" and "в чём дело?" the entry without the mark, unless the list has a line for that, too
     // ("Вена", "вена") or puts the word after look-alikes ("Горький ?" is not "горький").
     if (!found.length && !article && !e.remove && !e.last) found = (byKey.get(key) ?? []).filter((r) => !r.article && !r.checked && !heads.has(r.lemma) && plain(r.lemma) === plain(lemma) && !removed.has(r));
+    // A wrong article: "die gelber Tee".
+    if (!found.length && !article && e.remove) found = (byKey.get(keyOf(stripArticle(e.head), lang)) ?? []).filter((r) => headword(r) === e.head);
     let row = found.sort((a, b) => b.weight - a.weight)[0];
     if (e.remove) {
       for (const r of found) if (!article || r.article.split('/')[0] === article) removed.add(r);
@@ -77,7 +83,7 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
     if (!row || removed.has(row)) {
       // An entry of the same kind, or the one this line replaces ("der Napoleon = -", then "Napoleon = …").
       const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article) || (removed.has(r) && r.lemma === lemma));
-      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])], weak: like?.weak };
+      row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? forms)], weak: like?.weak };
       rows.push(row);
       remember(row); // a later line about the same word replaces this one
       byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);

@@ -212,6 +212,9 @@ export function normalizeAnswer(s) {
     .trim();
 }
 
+/** Between variants: ";", "/" or ",". A comma with a no-break space belongs to the translation itself ("klein,\u00a0aber fein"). */
+export const BETWEEN_VARIANTS = /[;/]|,(?!\u00a0)/;
+
 /**
  * Grades a typed answer. `expected` may hold several variants separated
  * by "," ";" or "/" — matching any of them counts.
@@ -221,10 +224,11 @@ export function gradeTypedAnswer(input, expected) {
   const given = normalizeAnswer(input);
   if (!given) return GRADES.AGAIN;
   const variants = String(expected)
-    .split(/[,;/]/)
+    .split(BETWEEN_VARIANTS)
     .map(normalizeAnswer)
     .filter(Boolean);
-  if (variants.includes(given)) return GRADES.GOOD;
+  const joined = (s) => s.replace(/ /g, ''); // "кто то" for "кто-то"
+  if (variants.some((v) => joined(v) === joined(given))) return GRADES.GOOD;
   for (const v of variants) {
     const allowed = v.length <= 4 ? 0 : v.length <= 8 ? 1 : 2;
     if (allowed > 0 && levenshtein(given, v) <= allowed) return GRADES.HARD;

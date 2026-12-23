@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLibrary, orient } from '../src/library.js';
 import { createMemoryDb } from '../src/db/memory.js';
+import { gradeAnswer } from '../src/bot.js';
+import { GRADES } from '../../js/srs.js';
 import { AUDIO, WORDS, fakeTranslator } from './helpers.js';
 
 const db = createMemoryDb({ words: WORDS });
@@ -53,6 +55,40 @@ test('phrases and abbreviations are entries, too', async () => {
     for (const text of texts) assert.deepEqual(await cards(text), [card], `"${text}"`);
   }
   assert.equal(calls.length, 0); // nothing above needed a machine translation
+});
+
+test('phrases with a comma or a dash stay in one piece and are found without them', async () => {
+  const small = 'klein, aber fein — мал,\u00a0да удал';
+  for (const text of ['klein, aber fein', 'klein aber fein', 'Klein, aber fein!', 'мал, да удал', 'мал да удал', 'klein, aber fein - мал, да удал', 'мал, да удал - klein, aber fein']) {
+    assert.deepEqual(await cards(text), [small], `"${text}"`);
+  }
+  for (const text of ['поживём — увидим', 'поживём - увидим', 'поживем увидим']) assert.deepEqual(await cards(text), ['abwarten und Tee trinken — поживём — увидим'], `"${text}"`);
+  assert.equal(gradeAnswer('мал да удал', small.split(' — ')[1]), GRADES.GOOD);
+  assert.equal(gradeAnswer('мал', small.split(' — ')[1]), GRADES.AGAIN);
+  assert.equal((await cards('so, wie')).length, 2); // two words, although there is an entry "so wie"
+  // phrases that only stand on the Russian side of the hand-checked lists
+  for (const text of ['die Wahrheit sagen', 'Wahrheit sagen']) assert.deepEqual(await cards(text), ['die Wahrheit sagen — говорить правду']);
+  for (const text of ['trockener Humor', 'der trockene Humor']) assert.deepEqual(await cards(text), ['der trockene Humor — сухой юмор']);
+});
+
+test('spaces, hyphens and apostrophes in the wrong place', async () => {
+  const same = {
+    "wie geht's — как дела": ["wie geht's", 'wie gehts', 'Wie gehts?', 'wie geht es', 'wiegehts'],
+    'die U-Bahn — метро, метрополитен': ['U-Bahn', 'U Bahn', 'ubahn', 'Ubahn', 'die U Bahn', 'U Bahnen'],
+    'die E-Mail — электронное письмо, электронная почта': ['E-Mail', 'email', 'Email', 'e mail', 'Emails'],
+    'auf jeden Fall — в любом случае, обязательно': ['auf jeden Fall', 'aufjedenfall', 'auf jedenfall'],
+    'jemand — кто-то': ['кто-то', 'кто то', 'ктото', 'Кто то', 'кого-то', 'кому то'],
+    'irgendein — какой-то': ['какой-то', 'какой то', 'какая-то', 'какие то'],
+    'auf Englisch — по-английски': ['по-английски', 'по английски'],
+    'niemand — никто': ['никто', 'ни кто'],
+    'auf Deutsch — по-немецки': ['по-немецки', 'по немецки', 'понемецки'],
+    'das Krankenhaus — больница': ['Kranken Haus', 'Krankenhaus'],
+  };
+  for (const [card, texts] of Object.entries(same)) for (const text of texts) assert.deepEqual(await cards(text), [card], `"${text}"`);
+  assert.equal((await read('кто то')).cards[0].from, undefined);
+  assert.equal((await read('U Bahn')).cards[0].from, undefined); // no note, it is the same word
+  assert.deepEqual(await cards('U Bahn - метро'), ['die U-Bahn — метро']);
+  assert.equal((await cards('Haus, Katze')).length, 2); // not die Hauskatze
 });
 
 test('a card tells where it comes from', async () => {

@@ -17,8 +17,8 @@ There is no server to rent or maintain.
 | Part | State |
 |---|---|
 | Database (project **WordLearning Bot**, org Kuroloff, region Frankfurt) | ✅ all migrations applied |
-| Dictionary (table `dictionary`, about 200 MB) | ✅ 217,000 translated entries, German and Russian |
-| Edge Function `telegram-bot` | ✅ deployed (version `2026-12-23.1`) and tested end to end |
+| Dictionary (table `dictionary`, about 200 MB) | ✅ 222,000 translated entries, German and Russian |
+| Edge Function `telegram-bot` | ✅ deployed (version `2026-12-23.2`) and tested end to end |
 | Every-minute background job (`wordlearning-bot-tick`) | ✅ running |
 | `BOT_TOKEN` | ✅ connected; webhook, command menu and description set in Russian and German |
 
@@ -86,7 +86,7 @@ Commands: `/review /add /list /find /stats /settings /remind /timezone /export /
 
 ## Where the words come from
 
-The bot has its **own dictionary** in the database: 122,000 German and 95,000 Russian entries with a translation, and 1.4 million forms (*Häuser*, *ging*, *кошкой*). It is built from these free sources:
+The bot has its **own dictionary** in the database: 125,000 German and 96,000 Russian entries with a translation, and 1.4 million forms (*Häuser*, *ging*, *кошкой*). It is built from these free sources:
 
 | Source | Used for |
 |---|---|
@@ -96,9 +96,9 @@ The bot has its **own dictionary** in the database: 122,000 German and 95,000 Ru
 | [Wikimedia Commons](https://commons.wikimedia.org) | Native pronunciation recordings. Commons serves MP3 versions that Telegram plays as voice messages. |
 | [MyMemory](https://mymemory.translated.net) | Machine translation for what the dictionary doesn't have, such as sentences and rare compounds. These cards are marked 🤖. |
 
-- About 8,500 entries are checked by hand, among them the most common words and everyday topics such as offices, doctors, work, housing and travelling.
+- About 10,700 entries are checked by hand, among them the most common words, common phrases and proverbs, and everyday topics such as offices, doctors, work, housing and travelling.
 - **How complete it is.** Of the 10,000 most common German words and forms it finds 9,591 with a translation, of the 10,000 most common Russian ones 9,907. Most of the rest are names, English words and fragments.
-- **How correct it is.** In the last random sample of 240 common words, 235 had an entry; none of these answers was wrong and about 5 were imprecise. Rare words have more errors. No dictionary can know which meaning you need, so check the card, and use 🔀 or ✏️ if it isn't the right one.
+- **How correct it is.** In the last random sample of 240 common words, 235 had an entry; none of these answers was wrong and about 5 were imprecise. Of 220 random phrases, about 3 were wrong and 10 imprecise. Rare words have more errors. No dictionary can know which meaning you need, so check the card, and use 🔀 or ✏️ if it isn't the right one.
 - **To correct a word for everybody** or to refresh the dictionary, see [`scripts/dictionary`](scripts/dictionary/README.md).
 
 No API keys are needed. MyMemory allows 5,000 characters a day per address. The database asks it, because the addresses of Edge Functions are shared and their quota is usually used up. For about 50,000 characters a day, add your email as the `MYMEMORY_EMAIL` secret (see Settings below).
@@ -117,8 +117,9 @@ pg_cron (every minute) ─┘          │                     └──▶ MyMe
 A word is looked up like this:
 1. The text is brought into the form that the dictionary uses: small letters, *ё* as *е*, without article, stress marks and other extras.
 2. `dictionary_find` returns all entries that it is the headword or a form of. The most probable one goes on the card. That depends on the article and the capital letter that were typed, and on how common the words are.
-3. If there is none, `dictionary_similar` and a search for typical typing mistakes find similar words to suggest.
-4. Only phrases, compounds of known words and entries without a translation go to MyMemory, at most 10 per message.
+3. If there is none, the text is tried without spaces, hyphens and apostrophes: *wie gehts* finds *wie geht's*, *U Bahn* finds *die U-Bahn* and *кто то* finds *кто-то*.
+4. If that doesn't help either, `dictionary_similar` and a search for typical typing mistakes find similar words to suggest.
+5. Only phrases, compounds of known words and entries without a translation go to MyMemory, at most 10 per message.
 
 Every minute the tick does three things:
 - It adds articles and pronunciations to cards that don't have them yet: the sample words, and words saved while the dictionary couldn't be reached.
@@ -281,7 +282,7 @@ supabase/dictionary/      the dictionary as text files, and the script that load
 cd bot && npm test
 ```
 
-There are 92 tests. They drive the whole bot with simulated Telegram updates and about 200 real dictionary entries, covering:
+There are 103 tests. They drive the whole bot with simulated Telegram updates and about 200 real dictionary entries, covering:
 - both interface languages, both learning directions, automatic cards and the article rules;
 - inflected forms, spellings, abbreviations, reflexive verbs, phrases, lists on one line and other meanings;
 - misspelt words and their suggestions, compounds, machine translation and what happens when the database can't be reached;
