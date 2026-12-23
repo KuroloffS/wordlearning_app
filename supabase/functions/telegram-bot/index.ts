@@ -17,9 +17,10 @@ import { createSupabaseDb } from './lib/db/supabase.js';
 import { enrichCards, sendReminders } from './lib/reminders.js';
 import { ensureWebhook } from './lib/setup.js';
 import { createTranslator } from './lib/translate.js';
-import { createAudioFetcher, createDictionary, createRussianMeanings } from './lib/dictionary.js';
+import { createLibrary } from './lib/library.js';
+import { createAudioFetcher } from './lib/audio.js';
 
-const VERSION = '2026-12-18.1';
+const VERSION = '2026-12-22.1';
 const FUNCTION_NAME = 'telegram-bot';
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const WEBHOOK_URL = Deno.env.get('WEBHOOK_URL') ?? `${SUPABASE_URL}/functions/v1/${FUNCTION_NAME}`;
@@ -43,9 +44,8 @@ function serviceKey(): string {
 }
 
 const db = createSupabaseDb(SUPABASE_URL, serviceKey());
-const translator = createTranslator({ email: Deno.env.get('MYMEMORY_EMAIL') });
-const dictionary = createDictionary();
-const meanings = createRussianMeanings();
+const translate = createTranslator({ relay: db.machineTranslate, email: Deno.env.get('MYMEMORY_EMAIL') });
+const library = createLibrary({ db, translate });
 const fetchAudio = createAudioFetcher();
 
 async function sha256Hex(text: string): Promise<string> {
@@ -73,7 +73,7 @@ async function getLive(): Promise<Live | null> {
   if (live?.token === token) return live;
   const secret = await sha256Hex(`webhook:${token}`);
   const tokenId = (await sha256Hex(`id:${token}`)).slice(0, 16);
-  const bot = createBot(token, db, { translator, dictionary, meanings, fetchAudio });
+  const bot = createBot(token, db, { library, fetchAudio });
   const handle = webhookCallback(bot, 'std/http', { secretToken: secret, timeoutMilliseconds: 50_000 }) as any;
   live = { token, bot, handle, secret, tokenId };
   return live;
@@ -91,7 +91,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 async function tick() {
   const out: Record<string, unknown> = { ok: true, configured: false };
   try {
-    out.enrich = await enrichCards(db, dictionary, { limit: 25 });
+    out.enrich = await enrichCards(db, library);
   } catch (e) {
     out.enrich_error = errorText(e);
   }
@@ -157,9 +157,7 @@ async function simulate(body: any) {
   const calls: any[] = [];
   const errors: string[] = [];
   const bot = createBot('0:SIMULATION', db, {
-    translator,
-    dictionary,
-    meanings,
+    library,
     fetchAudio,
     botInfo: TEST_BOT_INFO,
     onError: (err: any) => errors.push(String(err?.error?.stack ?? err?.error ?? err)),
@@ -183,7 +181,7 @@ async function simulate(body: any) {
   const reminders = body?.reminders
     ? await sendReminders(bot.api, db, { now: Date.now(), idleMin: Number(body.idleMin ?? 0), test: true, pauseMs: 0 })
     : null;
-  const enrich = body?.enrich ? await enrichCards(db, dictionary, { limit: 25 }) : null;
+  const enrich = body?.enrich ? await enrichCards(db, library) : null;
   return { ok: errors.length === 0, calls, errors, reminders, enrich };
 }
 

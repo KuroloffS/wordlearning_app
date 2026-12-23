@@ -21,11 +21,32 @@ const USER_DEFAULTS = {
 
 const localDate = (t, off) => new Date(t + off * MINUTE).toISOString().slice(0, 10);
 
-export function createMemoryDb() {
+/** Entries from the data files in supabase/dictionary (their columns: scripts/dictionary/export.mjs). */
+export function parseEntries(tsv) {
+  return tsv
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [id, lang, key, lemma, article, cls, ipa, audio, tr, main, weight, forms] = line.split('\t');
+      return { id: Number(id), lang, key, lemma, article, cls, ipa, audio, tr, main: Number(main), weight: Number(weight), forms: forms.split('|') };
+    });
+}
+
+/** Similarity of two words as PostgreSQL's pg_trgm calculates it: shared groups of three letters. */
+function similarity(a, b) {
+  const groups = (s) => new Set(s.split(/[^\p{L}\p{N}]+/u).filter(Boolean).flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
+  const [x, y] = [groups(a), groups(b)];
+  const shared = [...x].filter((g) => y.has(g)).length;
+  return shared / (x.size + y.size - shared);
+}
+
+/** @param {{ words?: ReturnType<typeof parseEntries> }} [options] `words`: the dictionary */
+export function createMemoryDb({ words = [] } = {}) {
   const users = new Map();
   const appState = new Map();
   let cards = [];
   let log = [];
+  let byForm = null; // dictionary: key → entries
   const clone = (x) => (x ? structuredClone(x) : null);
 
   return {
@@ -112,12 +133,14 @@ export function createMemoryDb() {
       log.push({ user_id: card.user_id, card_id: card.id, grade, was_new: wasNew, reviewed_at: now });
       return true;
     },
-    async updateCardText(userId, id, { word, translation, example }) {
+    async updateCardText(userId, id, { word, translation, example, phonetic = '', audio_url = '', enriched = false }) {
       const c = cards.find((x) => x.user_id === userId && x.id === id);
       if (!c) return 'missing';
       const w = word.trim().slice(0, 200);
       if (cards.some((x) => x.user_id === userId && x.id !== id && x.word.toLowerCase() === w.toLowerCase())) return 'duplicate';
-      if (w.toLowerCase() !== c.word.toLowerCase()) Object.assign(c, { phonetic: '', audio_url: '', audio_file_id: '', enriched: false });
+      if (enriched || w.toLowerCase() !== c.word.toLowerCase()) {
+        Object.assign(c, { phonetic: phonetic.slice(0, 100), enriched, audio_file_id: audio_url === c.audio_url ? c.audio_file_id : '', audio_url });
+      }
       Object.assign(c, { word: w, translation: translation.trim().slice(0, 300), example: (example ?? '').trim().slice(0, 500) });
       return 'ok';
     },
@@ -219,7 +242,7 @@ export function createMemoryDb() {
         .filter((c) => !c.enriched)
         .sort((a, b) => a.created_at - b.created_at)
         .slice(0, limit)
-        .map((c) => ({ id: c.id, word: c.word }));
+        .map((c) => ({ id: c.id, word: c.word, translation: c.translation }));
     },
     async saveEnrichment(id, { phonetic = '', audio_url = '', word }) {
       const c = cards.find((x) => x.id === id);
@@ -231,6 +254,26 @@ export function createMemoryDb() {
     async saveAudioFileId(id, fileId) {
       const c = cards.find((x) => x.id === id);
       if (c) c.audio_file_id = fileId;
+    },
+    async findEntries(keys) {
+      for (const row of byForm ? [] : words) {
+        byForm ??= new Map();
+        for (const form of row.forms) byForm.set(form, [...(byForm.get(form) ?? []), row]);
+      }
+      const matched = new Map(); // entry → keys
+      for (const key of keys) for (const row of byForm?.get(key) ?? []) matched.set(row, [...(matched.get(row) ?? []), key]);
+      return [...matched].map(([{ forms, ...row }, list]) => ({ ...row, matched: list }));
+    },
+    async entriesById(ids) {
+      return ids.map((id) => words.find((r) => r.id === id)).filter(Boolean).map(({ forms, ...row }) => row);
+    },
+    async similarEntries(key, lang) {
+      return words
+        .filter((r) => r.lang === lang && r.tr)
+        .map(({ forms, ...row }) => ({ ...row, similarity: similarity(row.key, key) }))
+        .filter((r) => r.similarity >= 0.3)
+        .sort((a, b) => b.similarity - a.similarity || b.weight - a.weight)
+        .slice(0, 20);
     },
     async getAppState(key) {
       return clone(appState.get(key) ?? null);

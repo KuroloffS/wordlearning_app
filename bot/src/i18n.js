@@ -87,6 +87,7 @@ const S = {
 1️⃣ Отправьте мне слово — немецкое или русское, — и я сам найду перевод, артикль и произношение:
 <code>Haus</code> → <b>das Haus</b> [haʊ̯s] — дом
 <code>кошка</code> → <b>die Katze</b> [ˈkat͡sə] — кошка
+Подойдёт любая форма (<code>Häuser</code>, <code>ging</code>), выражение (<code>Pause machen</code>) или целый список. Если у слова несколько значений, нужное можно выбрать кнопкой 🔀.
 Или со своим переводом, по одному на строке:
 <code>lernen - учить - Ich lerne Deutsch.</code>
 
@@ -103,12 +104,13 @@ ${intervalsLine('ru')}
 
 /list – мои слова · /find – поиск и правка · /stats – прогресс · /settings – настройки · /export – экспорт
 
-📖 Словарь и произношение: <a href="https://de.wiktionary.org">Викисловарь</a> и <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA).`,
+📖 Словарь: <a href="https://de.wiktionary.org">Викисловарь</a> и <a href="https://openrussian.org">OpenRussian</a>, произношение: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Чего нет в словаре, переводит <a href="https://mymemory.translated.net">MyMemory</a> — такие слова отмечены 🤖.`,
     de: () => `<b>So funktioniert es</b>
 
 1️⃣ Schick mir ein Wort – auf Russisch oder Deutsch – und ich finde selbst die Übersetzung und die Aussprache:
 <code>кошка</code> → <b>кошка</b> [ˈkoʂkə] — die Katze
 <code>Haus</code> → <b>дом</b> [dom] — das Haus
+Jede Form ist recht (<code>кошки</code>, <code>шёл</code>), auch Ausdrücke (<code>как дела</code>) und ganze Listen. Hat ein Wort mehrere Bedeutungen, wählst du die passende mit 🔀.
 Oder mit eigener Übersetzung, eins pro Zeile:
 <code>учить - lernen - Я учу немецкий.</code>
 
@@ -125,7 +127,7 @@ ${intervalsLine('de')}
 
 /list – meine Wörter · /find – suchen &amp; bearbeiten · /stats – Fortschritt · /settings – Einstellungen · /export – Export
 
-📖 Wörterbuch und Aussprache: <a href="https://de.wiktionary.org">Wiktionary</a> und <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA).`,
+📖 Wörterbuch: <a href="https://de.wiktionary.org">Wiktionary</a> und <a href="https://openrussian.org">OpenRussian</a>, Aussprache: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Was nicht im Wörterbuch steht, übersetzt <a href="https://mymemory.translated.net">MyMemory</a> – diese Wörter sind mit 🤖 markiert.`,
   },
   first_words: {
     ru: 'Отправьте мне первые слова или попробуйте примеры 👇',
@@ -145,7 +147,7 @@ ${intervalsLine('de')}
 кошка
 lernen - учить - Ich lerne Deutsch.</code>
 
-Просто слово (немецкое или русское) — я сам найду перевод, артикль и произношение.
+Просто слово или выражение, немецкое или русское, в любой форме — я сам найду перевод, артикль и произношение.
 Или в формате <i>слово - перевод - пример</i> (пример необязателен).
 Несколько переводов: <code>schnell - быстрый, скорый</code>
 
@@ -156,7 +158,7 @@ lernen - учить - Ich lerne Deutsch.</code>
 Haus
 учить - lernen - Я учу немецкий.</code>
 
-Nur das Wort (russisch oder deutsch) – ich finde Übersetzung und Aussprache selbst.
+Nur das Wort oder den Ausdruck, russisch oder deutsch, in jeder Form – ich finde Übersetzung und Aussprache selbst.
 Oder im Format <i>Wort - Übersetzung - Beispiel</i> (das Beispiel ist optional).
 Mehrere Übersetzungen: <code>быстрый - schnell, rasch</code>
 
@@ -181,24 +183,33 @@ Du kannst bis zu ${max} Zeilen auf einmal senden, z. B. zwei Spalten aus Excel.`
   },
   nothing_new: { ru: '🤔 Ничего нового не добавлено.', de: '🤔 Nichts Neues hinzugefügt.' },
   skipped_dups: {
-    ru: (n) => `Уже есть в вашем списке (пропущено): ${n}.`,
-    de: (n) => `Schon in deiner Liste (übersprungen): ${n}.`,
+    ru: (words) => `📌 Уже есть в вашем списке: ${words}`,
+    de: (words) => `📌 Schon in deiner Liste: ${words}`,
   },
-  auto_note: {
-    ru: '<i>Найдено автоматически — нажмите ✏️, если что-то не так.</i>',
-    de: '<i>Automatisch gefunden – tippe auf ✏️, wenn etwas nicht stimmt.</i>',
-  },
-  auto_note_many: {
-    ru: '<i>Найдено автоматически — исправить можно через /find слово.</i>',
-    de: '<i>Automatisch gefunden – korrigieren kannst du mit /find Wort.</i>',
+  have_already: { ru: '📌 Уже есть в вашем списке:', de: '📌 Schon in deiner Liste:' },
+  already_have: {
+    ru: (word) => `«${word}» уже есть в вашем списке.`,
+    de: (word) => `„${word}“ ist schon in deiner Liste.`,
   },
   form_note: {
     ru: (pairs) => `📝 Записал в словарной форме: ${pairs}`,
     de: (pairs) => `📝 In der Grundform gespeichert: ${pairs}`,
   },
-  unknown_note: {
-    ru: (words) => `⚠️ Нет в словаре, перевод машинный — проверьте написание: ${words}`,
-    de: (words) => `⚠️ Nicht im Wörterbuch, maschinell übersetzt – prüf die Schreibweise: ${words}`,
+  machine_note: {
+    ru: '🤖 Перевод машинный — проверьте его. Исправить: ✏️',
+    de: '🤖 Maschinell übersetzt – bitte prüfen. Ändern: ✏️',
+  },
+  machine_note_many: {
+    ru: '🤖 — машинный перевод, проверьте его. Исправить: /find слово',
+    de: '🤖 – maschinell übersetzt, bitte prüfen. Ändern: /find Wort',
+  },
+  strange_note: {
+    ru: (words) => `⚠️ Нет в словаре, проверьте написание: ${words}`,
+    de: (words) => `⚠️ Nicht im Wörterbuch, prüf die Schreibweise: ${words}`,
+  },
+  typo_note: {
+    ru: (pairs) => `🔎 Возможно, опечатка: ${pairs}`,
+    de: (pairs) => `🔎 Vielleicht ein Tippfehler: ${pairs}`,
   },
   not_translated: {
     ru: (list) => `Не удалось перевести: ${list}.\nОтправьте их в виде <code>слово - перевод</code>.`,
@@ -208,6 +219,45 @@ Du kannst bis zu ${max} Zeilen auf einmal senden, z. B. zwei Spalten aus Excel.`
     ru: 'Автоперевод выключен. Отправьте слово с переводом: <code>слово - перевод</code>.\nВключить автоперевод можно в ⚙️ Настройках.',
     de: 'Die automatische Übersetzung ist aus. Schick das Wort mit Übersetzung: <code>Wort - Übersetzung</code>.\nEinschalten kannst du sie in den ⚙️ Einstellungen.',
   },
+  dictionary_down: {
+    ru: (words) => `⚠️ Словарь сейчас не отвечает. Попробуйте ещё раз через минуту: ${words}`,
+    de: (words) => `⚠️ Das Wörterbuch antwortet gerade nicht. Versuch es in einer Minute noch einmal: ${words}`,
+  },
+
+  // ---------- words that aren't in the dictionary ----------
+  unknown_one: {
+    ru: (word) => `❓ «${word}» — этого нет в словаре. Проверьте написание.`,
+    de: (word) => `❓ „${word}“ steht nicht im Wörterbuch. Prüf die Schreibweise.`,
+  },
+  unknown_many: {
+    ru: (words) => `❓ Этих слов нет в словаре. Проверьте написание:\n${words}`,
+    de: (words) => `❓ Diese Wörter stehen nicht im Wörterbuch. Prüf die Schreibweise:\n${words}`,
+  },
+  compound_note: {
+    ru: (halves) => `🧩 Похоже на составное слово: ${halves}`,
+    de: (halves) => `🧩 Sieht nach einem zusammengesetzten Wort aus: ${halves}`,
+  },
+  add_own: {
+    ru: (word) => `Всё верно? Отправьте со своим переводом: <code>${word} - перевод</code>`,
+    de: (word) => `Stimmt es so? Schick es mit Übersetzung: <code>${word} - Übersetzung</code>`,
+  },
+  add_own_many: {
+    ru: 'Если слово верное, отправьте его со своим переводом: <code>слово - перевод</code>',
+    de: 'Wenn ein Wort stimmt, schick es mit Übersetzung: <code>Wort - Übersetzung</code>',
+  },
+  did_you_mean: { ru: 'Возможно, вы имели в виду 👇', de: 'Meintest du vielleicht 👇' },
+  btn_machine: { ru: '🤖 Перевести машинно', de: '🤖 Maschinell übersetzen' },
+  no_translation_now: {
+    ru: 'Сейчас не получается перевести. Отправьте в виде: слово - перевод',
+    de: 'Das kann ich gerade nicht übersetzen. Schick es so: Wort - Übersetzung',
+  },
+
+  // ---------- other meanings ----------
+  btn_meanings: { ru: '🔀 Другие значения', de: '🔀 Andere Bedeutungen' },
+  choose_meaning: { ru: 'Какое значение записать? 👇', de: 'Welche Bedeutung soll auf die Karte? 👇' },
+  btn_keep: { ru: '↩️ Оставить как есть', de: '↩️ So lassen' },
+  no_other_meanings: { ru: 'Других значений в словаре нет.', de: 'Im Wörterbuch stehen keine anderen Bedeutungen.' },
+
   samples_added: {
     ru: (n) => `✨ Добавлено: ${count('ru', 'word', n)}. Начнём!`,
     de: (n) => `✨ ${count('de', 'word', n)} hinzugefügt. Los geht’s!`,
@@ -306,8 +356,8 @@ Du kannst bis zu ${max} Zeilen auf einmal senden, z. B. zwei Spalten aus Excel.`
   reset_toast: { ru: 'Прогресс сброшен — слово снова новое', de: 'Fortschritt zurückgesetzt – das Wort ist wieder neu' },
   not_found_toast: { ru: 'Слово не найдено', de: 'Wort nicht gefunden' },
   edit_prompt: {
-    ru: (cur) => `✏️ Отправьте новый вариант одной строкой:\n<code>слово - перевод - пример</code>\n\nСейчас:\n<code>${cur}</code>\n\n/cancel – оставить как есть`,
-    de: (cur) => `✏️ Schick die neue Version in einer Zeile:\n<code>Wort - Übersetzung - Beispiel</code>\n\nJetzt:\n<code>${cur}</code>\n\n/cancel – nichts ändern`,
+    ru: (cur) => `✏️ Отправьте только новый перевод или всё одной строкой:\n<code>слово - перевод - пример</code>\n\nСейчас:\n<code>${cur}</code>\n\n/cancel – оставить как есть`,
+    de: (cur) => `✏️ Schick nur die neue Übersetzung oder alles in einer Zeile:\n<code>Wort - Übersetzung - Beispiel</code>\n\nJetzt:\n<code>${cur}</code>\n\n/cancel – nichts ändern`,
   },
   edit_saved: { ru: '✅ Сохранено.', de: '✅ Gespeichert.' },
   edit_duplicate: {

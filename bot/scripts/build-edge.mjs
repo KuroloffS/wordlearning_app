@@ -20,7 +20,9 @@ export const EDGE_FILES = [
   ['bot/src/reminders.js', 'reminders.js'],
   ['bot/src/setup.js', 'setup.js'],
   ['bot/src/translate.js', 'translate.js'],
-  ['bot/src/dictionary.js', 'dictionary.js'],
+  ['bot/src/words.js', 'words.js'],
+  ['bot/src/library.js', 'library.js'],
+  ['bot/src/audio.js', 'audio.js'],
   ['bot/src/db/supabase.js', 'db/supabase.js'],
 ];
 

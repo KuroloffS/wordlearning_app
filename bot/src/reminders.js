@@ -1,10 +1,9 @@
 // Background work, run once a minute (Supabase cron → Edge Function, or a timer in the Node runner):
 //  - the daily reminder, at each user's chosen local time
-//  - look up article, transcription and pronunciation for words added in bulk
+//  - article, transcription and pronunciation for words saved while the dictionary couldn't be reached
 import { InlineKeyboard, GrammyError } from 'grammy';
 import { t, LANGS } from './i18n.js';
-import { langOf, mapLimit } from './translate.js';
-import { withArticle } from './dictionary.js';
+import { mapLimit } from './translate.js';
 import { formatClock } from './time.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,31 +52,19 @@ export async function sendReminders(
 }
 
 /**
- * Looks up article, transcription and pronunciation for words added in bulk.
- * German nouns get their article ("Haus" → "das Haus"). Words without a dictionary entry are
- * marked done with empty values; network errors leave the card for a later pass.
+ * Looks up article, transcription and pronunciation for cards that don't have them yet (sample words, edits that
+ * couldn't be looked up). German nouns get their article ("Haus" → "das Haus"). Words without a dictionary entry are
+ * marked done with empty values.
  */
-export async function enrichCards(db, dictionary, { limit = 25 } = {}) {
-  if (!dictionary) return { done: 0 };
+export async function enrichCards(db, library, { limit = 100 } = {}) {
   const cards = await db.cardsToEnrich(limit);
-  let done = 0;
-  await mapLimit(cards, 3, async (c) => {
-    try {
-      const e = await dictionary(c.word, langOf(c.word));
-      const patch = { phonetic: e?.ipa ?? '', audio_url: e?.audio_url ?? '' };
-      const word = withArticle(c.word, e);
-      if (word !== c.word) patch.word = word;
-      await db.saveEnrichment(c.id, patch);
-      done++;
-    } catch (e) {
-      console.warn('Enrichment failed for', c.word, e.message);
-    }
-  });
-  return { done, pending: cards.length - done };
+  if (!cards.length) return { done: 0 };
+  await mapLimit(await library.enrich(cards), 5, ({ id, ...patch }) => db.saveEnrichment(id, patch));
+  return { done: cards.length };
 }
 
 /** Node runner helper: runs both jobs on a timer. Returns a stop function. */
-export function startBackgroundLoop(api, db, { everySec = 60, idleMin, dictionary } = {}) {
+export function startBackgroundLoop(api, db, { everySec = 60, idleMin, library }) {
   let running = false;
   const tick = async () => {
     if (running) return;
@@ -85,7 +72,7 @@ export function startBackgroundLoop(api, db, { everySec = 60, idleMin, dictionar
     try {
       const r = await sendReminders(api, db, { now: Date.now(), idleMin });
       if (r.sent) console.log(`Sent ${r.sent} reminder(s)`);
-      await enrichCards(db, dictionary);
+      await enrichCards(db, library);
     } catch (e) {
       console.error('Background pass failed:', e.message);
     } finally {

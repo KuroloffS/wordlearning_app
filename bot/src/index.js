@@ -2,13 +2,15 @@
 // supabase/functions/telegram-bot — do NOT run this with the same BOT_TOKEN at the same time:
 // starting long polling removes the webhook (the Edge Function sets it back within an hour).
 import http from 'node:http';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createBot } from './bot.js';
 import { createSupabaseDb } from './db/supabase.js';
-import { createMemoryDb } from './db/memory.js';
+import { createMemoryDb, parseEntries } from './db/memory.js';
 import { startBackgroundLoop } from './reminders.js';
 import { setupProfile } from './setup.js';
 import { createTranslator } from './translate.js';
-import { createDictionary, createAudioFetcher, createRussianMeanings } from './dictionary.js';
+import { createLibrary } from './library.js';
+import { createAudioFetcher } from './audio.js';
 
 try {
   process.loadEnvFile(); // reads .env if present (Node >= 20.12)
@@ -27,20 +29,21 @@ const token = required('BOT_TOKEN');
 let db;
 if (env.DB === 'memory') {
   console.warn('⚠️  DB=memory: data is kept in RAM and lost on restart (for local testing only).');
-  db = createMemoryDb();
+  const files = new URL('../../supabase/dictionary/', import.meta.url);
+  const words = readdirSync(files).filter((f) => f.endsWith('.tsv')).flatMap((f) => parseEntries(readFileSync(new URL(f, files), 'utf8')));
+  db = createMemoryDb({ words });
 } else {
   db = createSupabaseDb(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'));
 }
 
-const translator = createTranslator({ email: env.MYMEMORY_EMAIL });
-const dictionary = createDictionary();
-const bot = createBot(token, db, { translator, dictionary, meanings: createRussianMeanings(), fetchAudio: createAudioFetcher() });
+const library = createLibrary({ db, translate: createTranslator({ relay: db.machineTranslate, email: env.MYMEMORY_EMAIL }) });
+const bot = createBot(token, db, { library, fetchAudio: createAudioFetcher() });
 await setupProfile(bot.api);
 
 const stopBackground = startBackgroundLoop(bot.api, db, {
   everySec: Number(env.REMINDER_CHECK_SECONDS || 60),
   idleMin: Number(env.REMINDER_IDLE_MINUTES || 20),
-  dictionary,
+  library,
 });
 
 // Optional health-check endpoint for hosts that expect a web port.
