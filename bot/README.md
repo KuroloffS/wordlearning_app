@@ -96,9 +96,9 @@ The bot has its **own dictionary** in the database: 122,000 German and 95,000 Ru
 | [Wikimedia Commons](https://commons.wikimedia.org) | Native pronunciation recordings. Commons serves MP3 versions that Telegram plays as voice messages. |
 | [MyMemory](https://mymemory.translated.net) | Machine translation for what the dictionary doesn't have, such as sentences and rare compounds. These cards are marked 🤖. |
 
-- About 6,900 entries are checked by hand, among them the answers to the most common words.
-- **How complete it is.** Of the 10,000 most common German words and forms it finds 9,499 with a translation, of the 10,000 most common Russian ones 9,900. Most of the rest are names, English words and fragments.
-- **How correct it is.** In random samples of common words, 1–2 of 100 answers were wrong. No dictionary can know which meaning you need, so check the card, and use 🔀 or ✏️ if it isn't the right one.
+- About 8,500 entries are checked by hand, among them the most common words and everyday topics such as offices, doctors, work, housing and travelling.
+- **How complete it is.** Of the 10,000 most common German words and forms it finds 9,591 with a translation, of the 10,000 most common Russian ones 9,907. Most of the rest are names, English words and fragments.
+- **How correct it is.** In the last random sample of 240 common words, 235 had an entry; none of these answers was wrong and about 5 were imprecise. Rare words have more errors. No dictionary can know which meaning you need, so check the card, and use 🔀 or ✏️ if it isn't the right one.
 - **To correct a word for everybody** or to refresh the dictionary, see [`scripts/dictionary`](scripts/dictionary/README.md).
 
 No API keys are needed. MyMemory allows 5,000 characters a day per address. The database asks it, because the addresses of Edge Functions are shared and their quota is usually used up. For about 50,000 characters a day, add your email as the `MYMEMORY_EMAIL` secret (see Settings below).
@@ -281,7 +281,7 @@ supabase/dictionary/      the dictionary as text files, and the script that load
 cd bot && npm test
 ```
 
-There are 89 tests. They drive the whole bot with simulated Telegram updates and about 200 real dictionary entries, covering:
+There are 92 tests. They drive the whole bot with simulated Telegram updates and about 200 real dictionary entries, covering:
 - both interface languages, both learning directions, automatic cards and the article rules;
 - inflected forms, spellings, abbreviations, reflexive verbs, phrases, lists on one line and other meanings;
 - misspelt words and their suggestions, compounds, machine translation and what happens when the database can't be reached;

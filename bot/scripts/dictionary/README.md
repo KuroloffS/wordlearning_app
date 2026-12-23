@@ -5,13 +5,13 @@ this; it only reads the table. Run it again to refresh the words, for example on
 
 ## Correcting a word
 
-Add a line to `reviewed.de.txt` (German words) or `reviewed.ru.txt` (Russian words). These lists hold about 6,900 entries
+Add a line to `reviewed.de.txt` (German words) or `reviewed.ru.txt` (Russian words). These lists hold about 8,500 entries
 checked by hand and win over all sources; the last line about a word counts.
 
 ```
 der Laster = грузовик, фура         meanings: "," between synonyms, ";" between meanings
 das Bild = картина; снимок | кадр   everything after "|" is only an "other meaning"
-der Teil = часть, доля !            "!" shown before its look-alikes (for nouns: with a capital letter), "?" after them
+der Teil = часть, доля !            "!" shown before its look-alikes (nouns with a capital letter, other words without), "?" after them
 мая = -                             removes an entry
 v:essen = есть, кушать              "v:" the verb, "o:" neither verb nor noun
 ```
@@ -24,8 +24,8 @@ update dictionary set tr = 'грузовик, фура', main = 1 where id = …
 ```
 
 Other lists by hand: `articles.de.txt` (nouns with two articles in the sources, but one in standard German) and
-`known-forms.mjs` (forms of pronouns and numerals, contractions, colloquial spellings, and `ARTICLES`: nouns whose gender
-is wrong in the source).
+`known-forms.mjs` (forms of pronouns and numerals, contractions, colloquial spellings; `NOT_FORMS`: forms that belong to
+another word, like *Akten* to *die Akte* and not to *der Akt*; and `ARTICLES`: nouns whose gender is wrong in the source).
 
 ## Sources
 
@@ -66,6 +66,7 @@ taken from it.
 - Genitive and dative forms that would hide another word are left out (`dropHidingForms`): *Dachs* is the badger, not the
   roof's.
 - What is left is ranked by `weight`: how common the word is and how well its translation is supported.
+- *Türkisch* is the language and *türkisch* the adjective, even if one of them is much more common (`balanceLanguages`).
 - Abbreviations are one entry in every spelling (*z. B.*, *zB*).
 
 ## Running it
@@ -118,10 +119,12 @@ Measured with the build of December 2026:
 
 | | German | Russian |
 |---|---|---|
-| entries with a translation | 122,241 | 94,709 |
+| entries with a translation | 122,611 | 94,792 |
 | of the 1,000 most common words and forms, found with a translation | 992 | 999 |
-| of the first 10,000 | 9,499 | 9,900 |
-| of the first 20,000 | 18,253 | 19,582 |
+| of the first 10,000 | 9,591 | 9,907 |
+| of the first 20,000 | 18,365 | 19,595 |
 
-What is missing among the common German words are mostly names, English words and fragments (*nbsp*, *of*). In random
-samples of common words, 1–2 of 100 answers were wrong and about 3 imprecise, judged while reading them.
+What is missing among the common German words are mostly names, English words and fragments (*nbsp*, *of*). In a random
+sample of 240 words among the 20,000 most common ones, 5 had no entry; none of the 235 answers was wrong and about 5 were
+imprecise, judged while reading them. In an earlier sample of rarer words (places 10,000 to 40,000), 3 of 265 answers were
+wrong. Beyond that, expect more errors.

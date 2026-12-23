@@ -7,6 +7,7 @@ import { keyOf, weigh } from './rows.mjs';
 
 const KNOWN_FORMS = { de: GERMAN_FORMS, ru: RUSSIAN_FORMS };
 const plain = (w) => w.toLowerCase().replace(/\s*[!?]+$/, '');
+const isUpper = (w) => /^\p{Lu}/u.test(w);
 
 /** "a, b; c | d" → { tr: 'a, b; c; d', main: 2 } */
 export function parseMeanings(text) {
@@ -86,12 +87,12 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
     if (!row.weight) row.weight = weigh(1.5, frequency(lemma, row.cls === 'n')); // the dictionaries had no translation
     if (e.first) {
       row.first = true;
-      // A noun and a verb need a wide gap: the capital letter of the typed word counts, too, and an inflected form counts
-      // less (rankRows in src/words.js).
-      const gap = (r) => (lang === 'de' && (r.cls === 'n') === (row.cls === 'n') ? 2 : 8);
-      // "Stand" is der Stand, but "stand" stays a form of stehen.
-      const formGap = (r) => (row.cls === 'n' && r.cls !== 'n' ? 1 : gap(r));
-      const top = Math.max(0, ...byKey.get(key).map((r) => (r === row ? 0 : r.weight * gap(r))), ...usersOf(key).map((r) => r.weight * 0.15 * formGap(r)));
+      // First when it is typed the way it is written: "Fest" is das Fest, "fest" and "festen" stay the adjective; "fernsehen"
+      // is the verb, "Fernsehen" das Fernsehen. The factors follow rankRows in src/words.js, where the capital letter counts
+      // and an inflected form counts less: "Stand" is der Stand, "stand" a form of stehen.
+      const noun = row.cls === 'n';
+      const gap = (r, form) => (lang !== 'de' ? 8 : noun === (r.cls === 'n') ? 2 : noun ? (form ? 1 : 0.7) : form || isUpper(lemma) ? 8 : 0.1);
+      const top = Math.max(0, ...byKey.get(key).map((r) => (r === row ? 0 : r.weight * gap(r))), ...usersOf(key).map((r) => r.weight * 0.15 * gap(r, true)));
       row.weight = Math.max(row.weight, Number(top.toPrecision(3)));
     } else if (e.last) row.weight = Number((row.weight * 0.01).toPrecision(3));
   }

@@ -106,6 +106,15 @@ test('hand-checked lines: an entry that replaces another keeps its forms', () =>
   assert.deepEqual(out[2].forms, []); // the first name has nothing to do with the nest
 });
 
+test('hand-checked lines: a marked word comes first when it is typed the way it is written', () => {
+  const forms = ['feste', 'festen'];
+  const rows = [row('das', 'Fest', 'праздник', { weight: 7, forms }), row('', 'fest', 'твёрдый', { weight: 27, forms }), row('das', 'Fernsehen', 'телевидение', { weight: 15 }), row('', 'fernsehen', 'смотреть телевизор', { cls: 'v', weight: 1 }), row('der', 'Horst', 'гнездо', { weight: 9 })];
+  const out = applyReviewed(rows, 'das Fest = праздник !\nv:fernsehen = смотреть телевизор !\nHorst = Хорст !', 'de', () => 1);
+  const first = (word) => headword(rankRows(out.filter((r) => [r.key, ...r.forms].includes(word.toLowerCase())), word)[0]);
+  assert.deepEqual(['Fest', 'fest', 'Festen', 'festen', 'feste'].map(first), ['das Fest', 'fest', 'das Fest', 'fest', 'fest']);
+  assert.deepEqual(['Fernsehen', 'fernsehen', 'Horst'].map(first), ['das Fernsehen', 'fernsehen', 'Horst']);
+});
+
 test('a language and its adjective: the capital letter decides', () => {
   const forms = ['türkischen', 'türkische'];
   const rows = [row('das', 'Türkisch', 'турецкий язык', { weight: 4.6, forms }), row('', 'türkisch', 'турецкий', { weight: 1.7, forms }), row('das', 'Englisch', 'английский язык', { weight: 6 }), row('', 'englisch', 'английский', { weight: 17 }), row('das', 'Gotisch', 'готский язык', { weight: 0.08 }), row('', 'gotisch', 'готический', { weight: 0.8 }), row('das', 'Gemisch', 'смесь'), row('das', 'Irisch', '', { weight: 0 }), row('', 'irisch', 'ирландский', { weight: 2 })];

@@ -152,6 +152,7 @@ export const NOT_FORMS = {
   gut: 'beste besten bester bestes bestem',
   nah: 'nächste nächsten nächster nächstes nächstem',
   nahe: 'nächste nächsten nächster nächstes nächstem',
+  wohl: 'besten',
   // What people mean is die Akte, die Bande, die Hecke, der Friese, der Bus, bürgen, altern and the names Ganges, Maine and Reims.
   Akt: 'akten',
   Alter: 'altem altern',
