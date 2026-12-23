@@ -89,11 +89,11 @@ export function gradeAnswer(input, expected) {
 }
 
 /**
- * Builds the bot. `db` is db/supabase.js or db/memory.js.
+ * Builds the bot. `db` is db/supabase.js or db/memory.js, `library` the dictionary (library.js).
  * @param {string} token
  * @param {any} db
  * @param {{
- *   library: any,                                                 the dictionary, see library.js
+ *   library: any,
  *   clock?: () => number,
  *   botInfo?: any,
  *   random?: () => number,

@@ -77,10 +77,8 @@ function throttled(limit, fn) {
 }
 
 /**
- * @param {{
- *   db: any,                                                              db/supabase.js or db/memory.js
- *   translate?: ((text: string, to: string) => Promise<string | null>) | null,   machine translation
- * }} options
+ * `db` is db/supabase.js or db/memory.js, `translate` the machine translation (translate.js).
+ * @param {{ db: any, translate?: ((text: string, to: string) => Promise<string | null>) | null }} options
  */
 export function createLibrary({ db, translate = null }) {
   const find = batched((keys) => db.findEntries(keys));

@@ -10,7 +10,7 @@ import {
   cardStatus,
   gradeTypedAnswer,
   normalizeAnswer,
-  parseBulk,
+  HOUR,
 } from './srs.js';
 import {
   startOfLocalDay,
@@ -42,15 +42,14 @@ import {
   weekday,
 } from './i18n.js';
 import { samplesFor } from './samples.js';
-import { mapLimit, langOf, stripArticle } from './translate.js';
-import { withArticle } from './dictionary.js';
+import { langOf, stripArticle } from './translate.js';
+import { cardTranslation, headword, readLine, readLines } from './words.js';
+import { orient } from './library.js';
 
 const INTERVALS = DEFAULT_INTERVALS;
 const MAX_STAGE = INTERVALS.length;
 const PAGE_SIZE = 20;
 export const MAX_IMPORT = 500;
-const MAX_AUTO_TRANSLATE = 20; // per message, to stay within the free API quotas
-const MAX_SYNC_ENRICH = 3; // look up pronunciation right away for small additions; bigger batches are done in the background
 const GRADE_ICONS = ['❌', '😐', '✅', '🚀'];
 const MODES = ['flip', 'choice', 'type'];
 const DIRS = ['forward', 'reverse', 'mixed'];
@@ -72,55 +71,38 @@ function shuffle(arr, random) {
 const truncate = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 const lineOf = (c) => `${c.word} - ${c.translation}${c.example ? ` - ${c.example}` : ''}`;
 
-/** A line the user sent that could be a word or short phrase to translate automatically. */
-export function looksLikeWord(line) {
-  return line.length <= 60 && line.split(/\s+/).length <= 6 && /\p{L}/u.test(line) && !/https?:\/\//i.test(line);
-}
+/** Numbers of dictionary entries in button data, which may have at most 64 bytes. */
+const toCode = (id) => id.toString(36);
+const fromCode = (code) => parseInt(code, 36);
+const CODE = '-?[0-9a-z]+';
+const fitsButton = (data) => new TextEncoder().encode(data).length <= 64;
 
-/** Typed answers: a German noun without (or with the wrong) article counts as "almost". */
+/** How the database compares words: a user has every word only once. */
+const wordKey = (word) => word.trim().slice(0, 200).toLowerCase();
+
+/** Typed answers: a German noun without (or with the wrong) article and a verb without its "sich" count as "almost". */
 export function gradeAnswer(input, expected) {
   const g = gradeTypedAnswer(input, expected);
   if (g !== GRADES.AGAIN) return g;
-  const bare = (s) => normalizeAnswer(stripArticle(s));
+  const bare = (s) => normalizeAnswer(stripArticle(s).replace(/^sich\s+/i, ''));
   const variants = String(expected).split(/[,;/]/).map(bare).filter(Boolean);
   return variants.includes(bare(input)) ? GRADES.HARD : g;
 }
 
-/** Puts a manual "word - translation" pair the right way round: the word is in the language being learned. */
-export function orient(item, learn) {
-  if (langOf(item.word) !== learn && langOf(item.translation) === learn) return { ...item, word: item.translation, translation: item.word };
-  return item;
-}
-
 /**
- * Builds the bot. `db` is db/supabase.js or db/memory.js.
+ * Builds the bot. `db` is db/supabase.js or db/memory.js, `library` the dictionary (library.js).
  * @param {string} token
  * @param {any} db
  * @param {{
+ *   library: any,
  *   clock?: () => number,
  *   botInfo?: any,
  *   random?: () => number,
- *   translator?: ((text: string, to: string, from?: string) => Promise<string | null>) | null,
- *   dictionary?: ((text: string, lang?: string) => Promise<any>) | null,
- *   meanings?: ((germanLemma: string) => Promise<string[]>) | null,
  *   fetchAudio?: ((url: string) => Promise<Uint8Array>) | null,
  *   onError?: (err: any) => void,
- * }} [options]
+ * }} options
  */
-export function createBot(
-  token,
-  db,
-  {
-    clock = Date.now,
-    botInfo,
-    random = Math.random,
-    translator = null,
-    dictionary = null,
-    meanings = null,
-    fetchAudio = null,
-    onError,
-  } = {},
-) {
+export function createBot(token, db, { library, clock = Date.now, botInfo, random = Math.random, fetchAudio = null, onError }) {
   const bot = new Bot(token, botInfo ? { botInfo } : undefined);
 
   const T = (ctx, key, ...a) => t(ctx.lang, key, ...a);
@@ -171,106 +153,6 @@ export function createBot(
     return s;
   }
   const audioKb = (c) => (c.audio_url ? new InlineKeyboard().text('🔊', `p:${c.id}`) : undefined);
-
-  // ---------- dictionary helpers ----------
-  /** Dictionary entry, null when the word isn't in the dictionary, undefined when the lookup failed (retry later). */
-  const look = (text, lang) =>
-    dictionary
-      ? dictionary(text, lang).catch((e) => {
-          console.warn('Dictionary lookup failed:', e.message);
-          return undefined;
-        })
-      : Promise.resolve(null);
-  const machine = (text, to, from) =>
-    translator
-      ? translator(text, to, from).catch((e) => {
-          console.warn('Translation failed:', e.message);
-          return null;
-        })
-      : Promise.resolve(null);
-  /** Russian words of a German word's first meaning (ru.wiktionary); [] when unknown or unreachable. */
-  const russianMeaning = (lemma) =>
-    meanings
-      ? meanings(lemma).catch((e) => {
-          console.warn('Russian meaning lookup failed:', e.message);
-          return [];
-        })
-      : Promise.resolve([]);
-  /** For an inflected form ("Schmetterlinge") the entry of its dictionary form ("Schmetterling"). */
-  async function dictionaryForm(entry, lang) {
-    if (!entry?.baseForm) return entry;
-    return (await look(entry.baseForm, lang)) ?? entry;
-  }
-  // A reflexive verb as it appears in a sentence ("Halten sich") is learned as "sich halten".
-  const REFLEXIVE = /^(?:sich\s+(\p{L}+)|(\p{L}+)\s+sich)$/iu;
-  const sameWord = (a, b) => stripArticle(a).toLowerCase() === stripArticle(b).toLowerCase();
-
-  /**
-   * Builds a card from a single German or Russian word: translation, article, IPA and audio.
-   * German: German Wiktionary (an inflected form is replaced by its dictionary form), then the Russian
-   * Wiktionary for the meaning, then machine translation. The card also says `from` (what the user typed)
-   * when the word was stored in another form, and `unknown` when no dictionary knows the word.
-   */
-  async function autoCard(text, learn) {
-    const input = text.trim();
-    let de = '';
-    let ru = '';
-    let deEntry = null;
-    let ruEntry = null;
-    let ruLooked = false;
-    let unknown = false;
-    if (langOf(input) === 'de') {
-      const reflexive = input.match(REFLEXIVE);
-      if (reflexive) {
-        de = `sich ${(reflexive[1] ?? reflexive[2]).toLowerCase()}`;
-        ru = (await machine(de, 'ru', 'de')) || '';
-      } else {
-        deEntry = await dictionaryForm(await look(input, 'de'), 'de');
-        unknown = Boolean(dictionary) && deEntry === null;
-        de = deEntry?.headword || input;
-        ru = deEntry?.translations?.slice(0, 2).join(', ') || '';
-        if (!ru && deEntry) ru = (await russianMeaning(deEntry.lemma)).slice(0, 2).join(', ');
-        if (!ru) ru = (await machine(stripArticle(de), 'ru', 'de')) || '';
-      }
-    } else {
-      ruEntry = await dictionaryForm(await look(input, 'ru'), 'ru');
-      ruLooked = true;
-      unknown = Boolean(dictionary) && ruEntry === null;
-      ru = ruEntry?.lemma || input.toLowerCase();
-      const deWord = ruEntry?.translations?.[0] || (await machine(ru, 'de', 'ru')) || '';
-      if (deWord) {
-        deEntry = await look(deWord, 'de');
-        de = deEntry?.headword || deWord;
-      }
-    }
-    if (!de || !ru || de.toLowerCase() === ru.toLowerCase()) return null;
-    const word = learn === 'ru' ? ru : de;
-    const from = langOf(input) === learn && !sameWord(input, word) ? input : undefined;
-    if (learn === 'ru') {
-      if (!ruLooked) ruEntry = await look(ru.split(',')[0].trim(), 'ru');
-      return { word, translation: de, example: '', phonetic: ruEntry?.ipa ?? '', audio_url: ruEntry?.audio_url ?? '', enriched: ruEntry !== undefined, from, unknown };
-    }
-    return { word, translation: ru, example: '', phonetic: deEntry?.ipa ?? '', audio_url: deEntry?.audio_url ?? '', enriched: deEntry !== undefined, from, unknown };
-  }
-
-  /** Adds article/IPA/audio to manual items (mutates). Failed lookups leave enriched=false so the background job retries. */
-  async function enrichItems(items) {
-    await mapLimit(items, 3, async (it) => {
-      if (!dictionary) return;
-      const e = await look(it.word, langOf(it.word));
-      if (e === undefined) return;
-      Object.assign(it, { word: withArticle(it.word, e), phonetic: e?.ipa ?? '', audio_url: e?.audio_url ?? '', enriched: true });
-    });
-  }
-
-  async function enrichCard(card) {
-    const it = { word: card.word };
-    await enrichItems([it]);
-    if (!it.enriched) return null;
-    const patch = { phonetic: it.phonetic, audio_url: it.audio_url, ...(it.word !== card.word ? { word: it.word } : {}) };
-    await db.saveEnrichment(card.id, patch);
-    return db.getCard(card.user_id, card.id);
-  }
 
   // ---------- start / help ----------
   bot.command('start', async (ctx) => {
@@ -524,10 +406,17 @@ export function createBot(
     await sendList(ctx, Number(ctx.match[1]), true);
   });
 
-  function cardButtons(ctx, c) {
-    const kb = new InlineKeyboard().text(T(ctx, 'btn_edit'), `e:${c.id}`).text(T(ctx, 'btn_reset'), `z:${c.id}`).text(T(ctx, 'btn_delete'), `d:${c.id}`);
-    if (c.audio_url) kb.row().text('🔊', `p:${c.id}`);
-    return kb;
+  /**
+   * Buttons under a card. `added`: it is new, so there is nothing to reset yet.
+   * `more`: ":id.id" the entries its other meanings are in, "" look them up by the word, null there are none.
+   */
+  function cardButtons(ctx, c, { added = false, more = '' } = {}) {
+    const kb = new InlineKeyboard().text(T(ctx, 'btn_edit'), `e:${c.id}`);
+    if (!added) kb.text(T(ctx, 'btn_reset'), `z:${c.id}`);
+    kb.text(T(ctx, 'btn_delete'), `d:${c.id}`).row();
+    if (more !== null) kb.text(T(ctx, 'btn_meanings'), `m:${c.id}${more}`);
+    if (c.audio_url) kb.text('🔊', `p:${c.id}`);
+    return added ? kb.row().text(T(ctx, 'btn_start_learning'), 'review') : kb;
   }
 
   function cardState(ctx, c) {
@@ -536,14 +425,15 @@ export function createBot(
     return T(ctx, 'card_state', T(ctx, `status_${cardStatus(c, INTERVALS)}`), c.stage, MAX_STAGE, when);
   }
 
+  /** A saved card with its progress and all buttons. */
+  const cardView = (ctx, c, more) => [`${cardText(c, false)}\n\n<i>${cardState(ctx, c)}</i>`, { reply_markup: cardButtons(ctx, c, { more }) }];
+
   bot.command('find', async (ctx) => {
     const q = ctx.match.trim();
     if (!q) return reply(ctx, T(ctx, 'find_usage'));
     const { cards, total } = await db.listCards(ctx.user.id, { search: q, limit: 5 });
     if (!total) return reply(ctx, T(ctx, 'find_none', q));
-    for (const c of cards) {
-      await reply(ctx, `${cardText(c, false)}\n\n<i>${cardState(ctx, c)}</i>`, { reply_markup: cardButtons(ctx, c) });
-    }
+    for (const c of cards) await reply(ctx, ...cardView(ctx, c));
     if (total > cards.length) await reply(ctx, T(ctx, 'find_more', total - cards.length));
   });
 
@@ -558,29 +448,80 @@ export function createBot(
     await ctx.answerCallbackQuery({ text: T(ctx, ok ? 'reset_toast' : 'not_found_toast') });
     if (!ok) return;
     const card = await db.getCard(ctx.user.id, ctx.match[1]);
-    if (card) await safeEdit(ctx, `${cardText(card, false)}\n\n<i>${cardState(ctx, card)}</i>`, { reply_markup: cardButtons(ctx, card) });
+    if (card) await safeEdit(ctx, ...cardView(ctx, card));
   });
 
   bot.callbackQuery(new RegExp(`^e:${ID}$`), async (ctx) => {
     const card = await db.getCard(ctx.user.id, ctx.match[1]);
     if (!card) return ctx.answerCallbackQuery({ text: T(ctx, 'not_found_toast') });
     await ctx.answerCallbackQuery();
-    await setPending(ctx, { type: 'edit', card_id: card.id });
+    await setPending(ctx, { type: 'edit', card_id: card.id, at: clock() });
     await reply(ctx, T(ctx, 'edit_prompt', lineOf(card)));
   });
 
   async function handleEdit(ctx, pending, text) {
-    const [parsed] = parseBulk(text.split(/\r?\n/)[0]);
-    if (!parsed) return reply(ctx, T(ctx, 'edit_bad'));
-    const item = orient(parsed, learnOf(ctx));
-    const res = await db.updateCardText(ctx.user.id, pending.card_id, item);
+    const old = await db.getCard(ctx.user.id, pending.card_id);
+    if (!old) {
+      await setPending(ctx, null);
+      return reply(ctx, T(ctx, 'word_deleted'));
+    }
+    const line = readLine(text.split(/\r?\n/)[0]);
+    const onlyTranslation = line?.text && langOf(line.text) !== langOf(old.word);
+    if (!line?.word && !onlyTranslation) return reply(ctx, T(ctx, 'edit_bad'));
+    let item = onlyTranslation ? { word: old.word, translation: line.text, example: old.example } : orient(line, learnOf(ctx));
+    try {
+      item = await library.complete(item);
+    } catch (e) {
+      console.error('Dictionary lookup failed:', e); // the background job completes the card later
+    }
+    const res = await db.updateCardText(ctx.user.id, old.id, item);
     if (res === 'duplicate') return reply(ctx, T(ctx, 'edit_duplicate', item.word));
     await setPending(ctx, null);
-    if (res === 'missing') return reply(ctx, T(ctx, 'word_deleted'));
-    let card = await db.getCard(ctx.user.id, pending.card_id);
-    if (card && !card.enriched) card = (await enrichCard(card)) ?? card;
+    const card = res === 'ok' && (await db.getCard(ctx.user.id, old.id));
+    if (!card) return reply(ctx, T(ctx, 'word_deleted'));
     return reply(ctx, `${T(ctx, 'edit_saved')}\n\n${cardText(card, false)}`, { reply_markup: cardButtons(ctx, card) });
   }
+
+  // ---------- other meanings of a word ----------
+  // "Bank" is банк or скамейка, "Band" has three articles: the usual meaning goes on the card, the others are one tap away.
+  const MORE = `(?::(${CODE}(?:\\.${CODE})*))?`;
+  const moreIds = (ids) => (ids?.length ? `:${ids.map(toCode).join('.')}` : null);
+
+  bot.callbackQuery(new RegExp(`^m:${ID}${MORE}$`), async (ctx) => {
+    const [, id, codes] = ctx.match;
+    const card = await db.getCard(ctx.user.id, id);
+    if (!card) return ctx.answerCallbackQuery({ text: T(ctx, 'word_deleted') });
+    const options = await library.options(card, codes?.split('.').map(fromCode));
+    if (!options.length) return ctx.answerCallbackQuery({ text: T(ctx, 'no_other_meanings') });
+    await ctx.answerCallbackQuery();
+    const kb = new InlineKeyboard();
+    for (const o of options) {
+      const label = o.word === card.word ? o.translation : o.translation === card.translation ? o.word : `${o.word} — ${o.translation}`;
+      kb.text(truncate(label, 60), `w:${card.id}:${toCode(o.id)}:${o.n}`).row();
+    }
+    kb.text(T(ctx, 'btn_keep'), `v:${card.id}${codes ? `:${codes}` : ''}`);
+    await safeEdit(ctx, `${cardText(card, false)}\n\n${T(ctx, 'choose_meaning')}`, { reply_markup: kb });
+  });
+
+  bot.callbackQuery(new RegExp(`^w:${ID}:(${CODE}):(\\d+)$`), async (ctx) => {
+    const [, id, code, n] = ctx.match;
+    const old = await db.getCard(ctx.user.id, id);
+    if (!old) return ctx.answerCallbackQuery({ text: T(ctx, 'word_deleted') });
+    const item = await library.choose(fromCode(code), Number(n), langOf(old.word));
+    if (!item) return ctx.answerCallbackQuery({ text: T(ctx, 'inactive_btn') });
+    const res = await db.updateCardText(ctx.user.id, id, { ...item, example: old.example });
+    if (res === 'duplicate') return ctx.answerCallbackQuery({ text: tRaw(ctx.lang, 'already_have', truncate(item.word, 100)), show_alert: true });
+    await ctx.answerCallbackQuery();
+    const card = await db.getCard(ctx.user.id, id);
+    if (card) await safeEdit(ctx, `${T(ctx, 'edit_saved')}\n\n${cardText(card, false)}`, { reply_markup: cardButtons(ctx, card, { added: isNew(card) }) });
+  });
+
+  bot.callbackQuery(new RegExp(`^v:${ID}${MORE}$`), async (ctx) => {
+    const [, id, codes] = ctx.match;
+    await ctx.answerCallbackQuery();
+    const card = await db.getCard(ctx.user.id, id);
+    if (card) await safeEdit(ctx, cardText(card, false), { reply_markup: cardButtons(ctx, card, { added: isNew(card), more: codes ? `:${codes}` : '' }) });
+  });
 
   // ---------- stats ----------
   async function sendStats(ctx) {
@@ -789,82 +730,153 @@ export function createBot(
     return sendNextCard(ctx);
   }
 
+  /** Looks up the lines of a message. If the dictionary can't be reached, the user's own pairs are kept as they are. */
+  async function readWords(lines, learn, auto) {
+    try {
+      return { ...(await library.read(lines, learn, { auto })), later: [] };
+    } catch (e) {
+      console.error('Dictionary lookup failed:', e);
+      const items = readLines(lines);
+      const isPair = (i) => i.word && !i.parts;
+      return {
+        cards: items.filter(isPair).map((i) => orient(i, learn)),
+        unknown: [],
+        failed: [],
+        skipped: [],
+        later: items.filter((i) => !isPair(i)).map((i) => i.text ?? i.parts.join(', ')),
+      };
+    }
+  }
+
+  const list = (words, max = 10) => words.slice(0, max).map((w) => truncate(w, 60)).join(', ') + (words.length > max ? ', …' : '');
+
+  /** What the user should know about how the cards came about. */
+  function notes(ctx, items) {
+    const forms = items.filter((i) => i.from).map((i) => `${i.from} → ${i.word}`);
+    const typos = items.filter((i) => i.typo).map((i) => `${i.word} → ${i.typo}`);
+    const strange = items.flatMap((i) => i.strange ?? []);
+    return [
+      forms.length && T(ctx, 'form_note', list(forms)),
+      items.some((i) => i.machine) && T(ctx, items.length > 1 ? 'machine_note_many' : 'machine_note'),
+      strange.length && T(ctx, 'strange_note', list(strange)),
+      typos.length && T(ctx, 'typo_note', list(typos)),
+    ].filter(Boolean);
+  }
+
+  /** Message about one new card; `item` is what the dictionary said about it. */
+  const addedView = (ctx, card, item) => [
+    [tRaw(ctx.lang, 'added_one', wordLine(card), esc(card.translation)), ...notes(ctx, [item])].join('\n'),
+    { reply_markup: cardButtons(ctx, card, { added: true, more: moreIds(item.ids) }) },
+  ];
+
   async function addWordsFromText(ctx, text) {
     const lines = text
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter((s) => s && !s.startsWith('#'));
     if (lines.length > MAX_IMPORT) return reply(ctx, T(ctx, 'too_many', lines.length, MAX_IMPORT));
+    const { cards: items, unknown, failed, skipped, later } = await readWords(lines, learnOf(ctx), ctx.user.auto_translate);
 
-    const learn = learnOf(ctx);
-    const items = [];
-    const bare = [];
-    for (const line of lines) {
-      const [item] = parseBulk(line);
-      if (item) items.push(orient(item, learn));
-      else if (looksLikeWord(line)) bare.push(line);
-    }
-    if (!items.length && !bare.length) return reply(ctx, T(ctx, 'nothing_parsed'));
+    const added = await db.addCards(ctx.user.id, items, clock());
+    const itemOf = new Map(items.map((i) => [wordKey(i.word), i]));
+    const newItems = added.map((c) => itemOf.get(wordKey(c.word)) ?? {});
+    const had = items.filter((i) => !newItems.includes(i));
+    const hadNote = had.length ? T(ctx, 'skipped_dups', list(had.map((i) => i.word))) : '';
 
-    const auto = [];
-    const failed = [];
-    let hint = false;
-    if (bare.length) {
-      if (!ctx.user.auto_translate || (!dictionary && !translator)) hint = true;
-      else {
-        const todo = bare.slice(0, MAX_AUTO_TRANSLATE);
-        failed.push(...bare.slice(MAX_AUTO_TRANSLATE));
-        const results = await mapLimit(todo, 3, (w) => autoCard(w, learn));
-        results.forEach((r, i) => (r ? auto.push(r) : failed.push(todo[i])));
-      }
-    }
-    const failedText = failed.length > 10 ? `${failed.slice(0, 10).join(', ')}, …` : failed.join(', ');
-    if (!items.length && !auto.length) {
-      return reply(ctx, hint ? T(ctx, 'translate_off_hint') : T(ctx, 'not_translated', failedText));
-    }
-
-    if (items.length <= MAX_SYNC_ENRICH) await enrichItems(items);
-    const all = [...items, ...auto];
-    const added = await db.addCards(ctx.user.id, all, clock());
-    const autoWords = new Set(auto.map((a) => a.word.toLowerCase()));
-    const isAuto = (c) => autoWords.has(c.word.toLowerCase());
-
-    let msg;
-    let kb;
+    const message = [];
+    let extra = {};
     if (added.length === 1) {
-      const c = added[0];
-      msg = tRaw(ctx.lang, 'added_one', wordLine(c), esc(c.translation));
-      if (isAuto(c)) msg += `\n${T(ctx, 'auto_note')}`;
-      kb = new InlineKeyboard().text(T(ctx, 'btn_edit'), `e:${c.id}`).text(T(ctx, 'btn_delete'), `d:${c.id}`);
-      if (c.audio_url) kb.text('🔊', `p:${c.id}`);
-      kb.row().text(T(ctx, 'btn_start_learning'), 'review');
-    } else if (added.length > 1) {
-      const shown = added.slice(0, 15).map((c) => `• ${wordLine({ ...c, word: truncate(c.word, 40) })} — ${esc(truncate(c.translation, 60))}`);
+      const [view, buttons] = addedView(ctx, added[0], newItems[0]);
+      message.push([view, hadNote].filter(Boolean).join('\n'));
+      extra = buttons;
+    } else if (added.length) {
+      const shown = added
+        .slice(0, 15)
+        .map((c, i) => `• ${wordLine({ ...c, word: truncate(c.word, 40) })} — ${esc(truncate(c.translation, 60))}${newItems[i].machine ? ' 🤖' : ''}`);
       if (added.length > 15) shown.push('…');
-      msg = `${T(ctx, 'added_n', added.length)}\n\n${shown.join('\n')}`;
-      if (added.some(isAuto)) msg += `\n\n${T(ctx, 'auto_note_many')}`;
-      kb = new InlineKeyboard().text(T(ctx, 'btn_start_learning'), 'review');
-    } else {
-      msg = T(ctx, 'nothing_new');
+      message.push(T(ctx, 'added_n', added.length), shown.join('\n'), [...notes(ctx, newItems), hadNote].filter(Boolean).join('\n'));
+      extra = { reply_markup: new InlineKeyboard().text(T(ctx, 'btn_start_learning'), 'review') };
+    } else if (had.length) {
+      // The only word is there already: show it, the user may have forgotten what it means.
+      const { cards } = had.length === 1 ? await db.listCards(ctx.user.id, { search: had[0].word, limit: 50 }) : { cards: [] };
+      const card = cards.find((c) => wordKey(c.word) === wordKey(had[0].word));
+      if (card) {
+        const [view, buttons] = cardView(ctx, card, moreIds(had[0].ids) ?? '');
+        message.push(`${T(ctx, 'have_already')}\n${view}`);
+        extra = buttons;
+      } else message.push(`${T(ctx, 'nothing_new')}\n${hadNote}`);
     }
-    const list = (xs) => (xs.length > 8 ? `${xs.slice(0, 8).join(', ')}, …` : xs.join(', '));
-    const forms = auto.filter((a) => a.from).map((a) => `${a.from} → ${a.word}`);
-    const unknown = auto.filter((a) => a.unknown).map((a) => a.from ?? a.word);
-    if (forms.length) msg += `\n${T(ctx, 'form_note', list(forms))}`;
-    if (unknown.length) msg += `\n${T(ctx, 'unknown_note', list(unknown))}`;
-    const skipped = all.length - added.length;
-    if (skipped > 0) msg += `\n${T(ctx, 'skipped_dups', skipped)}`;
-    if (failed.length) msg += `\n\n${T(ctx, 'not_translated', failedText)}`;
-    if (hint) msg += `\n\n${T(ctx, 'translate_off_hint')}`;
-    return reply(ctx, msg, { reply_markup: kb });
+    if (failed.length) message.push(T(ctx, 'not_translated', list(failed)));
+    if (later.length) message.push(T(ctx, 'dictionary_down', list(later)));
+    if (skipped.length) message.push(T(ctx, 'translate_off_hint'));
+
+    if (message.length) await reply(ctx, message.filter(Boolean).join('\n\n'), extra);
+    if (unknown.length) await askAboutUnknown(ctx, unknown);
+    if (!message.length && !unknown.length) await reply(ctx, T(ctx, 'nothing_parsed'));
   }
+
+  // ---------- words that the dictionary doesn't know ----------
+  // They are most likely misspelt, so they are never saved by themselves: the user picks a similar word, asks for a
+  // machine translation or sends a translation.
+  async function askAboutUnknown(ctx, unknown) {
+    const single = unknown.length === 1;
+    const line = (row) => `${headword(row)} — ${cardTranslation(row)}`;
+    const kb = new InlineKeyboard();
+    unknown.slice(0, 8).forEach(({ text, near }, i) => {
+      const [n, mark] = single ? [0, ''] : [i + 1, `${i + 1}. `];
+      for (const row of near.slice(0, single ? 5 : 3)) kb.text(truncate(mark + line(row), 60), `u:${toCode(row.id)}:${n}`).row();
+      const data = `t:${n}:${text}`;
+      if ((single || !near.length) && fitsButton(data)) kb.text(mark + T(ctx, 'btn_machine'), data).row();
+    });
+    const message = [];
+    if (single) {
+      const [{ text, parts }] = unknown;
+      message.push(T(ctx, 'unknown_one', text));
+      if (parts.length) message.push(T(ctx, 'compound_note', parts.map(line).join(' + ')));
+      message.push(T(ctx, 'add_own', text));
+    } else {
+      const numbered = unknown.slice(0, 50).map(({ text }, i) => `${i + 1}. ${truncate(text, 60)}`);
+      message.push(T(ctx, 'unknown_many', numbered.join('\n') + (unknown.length > 50 ? '\n…' : '')), T(ctx, 'add_own_many'));
+    }
+    if (unknown.some((u) => u.near.length)) message.push(T(ctx, 'did_you_mean'));
+    return reply(ctx, message.join('\n\n'), { reply_markup: kb });
+  }
+
+  /** Saves the card behind a button of askAboutUnknown and removes the buttons of that word (`n`, 0: the only one). */
+  async function addUnknown(ctx, item, n) {
+    const [card] = await db.addCards(ctx.user.id, [item], clock());
+    if (!card) return ctx.answerCallbackQuery({ text: tRaw(ctx.lang, 'already_have', truncate(item.word, 100)), show_alert: true });
+    await ctx.answerCallbackQuery();
+    if (n === '0') return safeEdit(ctx, ...addedView(ctx, card, item));
+    const rows = ctx.callbackQuery.message?.reply_markup?.inline_keyboard ?? [];
+    const isDone = (data) => data.startsWith(`t:${n}:`) || (data.startsWith('u:') && data.endsWith(`:${n}`));
+    await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: rows.filter(([b]) => !isDone(b?.callback_data ?? '')) } }).catch((e) => {
+      if (!(e instanceof GrammyError)) throw e; // too old to change: the buttons stay
+    });
+    return reply(ctx, ...addedView(ctx, card, item));
+  }
+
+  bot.callbackQuery(new RegExp(`^u:(${CODE}):(\\d+)$`), async (ctx) => {
+    const item = await library.choose(fromCode(ctx.match[1]), 0, learnOf(ctx));
+    if (!item) return ctx.answerCallbackQuery({ text: T(ctx, 'inactive_btn') });
+    return addUnknown(ctx, item, ctx.match[2]);
+  });
+
+  bot.callbackQuery(/^t:(\d+):(.+)$/s, async (ctx) => {
+    const item = await library.translate(ctx.match[2], learnOf(ctx));
+    if (!item) return ctx.answerCallbackQuery({ text: T(ctx, 'no_translation_now'), show_alert: true });
+    return addUnknown(ctx, item, ctx.match[1]);
+  });
 
   bot.on('message:text', async (ctx) => {
     const text = ctx.message.text;
     if (text.startsWith('/')) return reply(ctx, T(ctx, 'unknown_cmd'));
     const pending = ctx.user.pending;
     if (pending?.type === 'answer') return handleTypedAnswer(ctx, pending, text);
-    if (pending?.type === 'edit') return handleEdit(ctx, pending, text);
+    if (pending?.type === 'edit') {
+      if (clock() - pending.at < HOUR) return handleEdit(ctx, pending, text);
+      await setPending(ctx, null); // pressed "edit" and left: this is a new word
+    }
     return addWordsFromText(ctx, text);
   });
 

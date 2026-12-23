@@ -1,4 +1,5 @@
-// Applies the hand-checked translations (reviewed.de.txt, reviewed.ru.txt) to the dictionary rows.
+// Applies the hand-checked translations (reviewed.de.txt, reviewed.ru.txt) and articles (articles.de.txt) to the
+// dictionary rows.
 import { readFileSync } from 'node:fs';
 import { GERMAN_FORMS, RUSSIAN_FORMS } from './known-forms.mjs';
 import { keyOf, weigh } from './rows.mjs';
@@ -37,10 +38,11 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
   };
   const index = new Map();
   const id = (article, lemma) => `${article}|${lemma}`;
-  for (const r of rows) {
+  const remember = (r) => {
     const k = id(r.article.split('/')[0], r.lemma);
     index.has(k) ? index.get(k).push(r) : index.set(k, [r]);
-  }
+  };
+  for (const r of rows) remember(r);
   const removed = new Set();
   const byKey = new Map();
   for (const r of rows) byKey.has(r.key) ? byKey.get(r.key).push(r) : byKey.set(r.key, [r]);
@@ -65,6 +67,7 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
       const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article));
       row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])] };
       rows.push(row);
+      remember(row); // a later line about the same word replaces this one
       byKey.has(key) ? byKey.get(key).push(row) : byKey.set(key, [row]);
     } else if (article && row.article.split('/')[0] !== article) row.article = [article, ...row.article.split('/').filter((a) => a && a !== article)].join('/');
     Object.assign(row, { lemma, tr: e.tr, main: e.main, checked: true });
@@ -79,4 +82,22 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
   return rows.filter((r) => !removed.has(r));
 }
 
+/** Keeps the standard articles of the nouns in `text` ("der Bereich, das/der Modem") and of their compounds. */
+export function applyArticles(rows, text) {
+  const standard = new Map();
+  for (const noun of text.replace(/^#.*$/gm, '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const [, articles, lemma] = noun.match(/^((?:der|die|das)(?:\/(?:der|die|das))*) (.+)$/);
+    standard.set(lemma.toLowerCase(), articles.split('/'));
+  }
+  for (const r of rows) {
+    if (r.cls !== 'n' || !r.article.includes('/')) continue;
+    const word = r.lemma.toLowerCase();
+    let end = word;
+    for (let i = 1; !standard.has(end) && i <= word.length - 5; i++) end = word.slice(i);
+    const articles = standard.get(end);
+    if (articles?.every((a) => r.article.split('/').includes(a))) r.article = articles.join('/');
+  }
+}
+
 export const readReviewed = (lang) => readFileSync(new URL(`./reviewed.${lang}.txt`, import.meta.url), 'utf8');
+export const readArticles = () => readFileSync(new URL('./articles.de.txt', import.meta.url), 'utf8');

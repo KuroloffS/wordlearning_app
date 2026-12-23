@@ -24,6 +24,32 @@ function withoutRepeats(list, name) {
   return list.filter((m) => m.words.length);
 }
 
+// Swear words, with the prefixes they are used with
+const SWEARING = {
+  de: /(?<![a-zäöüß])(?:(?:ver|an|be|zer|ab|voll)?(?:fick|schei(?:ß|ss)|piss|kack|arsch|wichs)|fotze|hure|nutte|titte|möse|pimmel|schwuchtel)/i,
+  ru: /(?<![а-яё])(?:(?:на|о|по|за|до|про|при|вы|отъ?|у|съ|рас|раз|пере|недо|остоп|долбо)?(?:ху[йеёяию]|пиз[дж]|[её]б(?:[ауёлинт]|ен)|сса[тл]|ссык|сра[тлкн]|говн|дроч|залуп|трах[ан]|жоп)|спизд|бля(?![а-яё])|бля[дт]|муд[аои][кзлх]|манд[аыуе](?![а-яё])|гондон|пид[оа]р|педераст|сиськ|титьк)/i,
+};
+
+/** Swear words are translations of swear words only: "knallen" is хлопать, and what else it can mean in slang is left out. */
+export function decent(ranked, word, lang) {
+  const other = lang === 'de' ? 'ru' : 'de';
+  if (!ranked.length || SWEARING[lang].test(word) || SWEARING[other].test(ranked[0].word)) return ranked;
+  return ranked.filter((v) => !SWEARING[other].test(v.word));
+}
+
+/** Leaves out plurals after their dictionary form: "die Ärzte" next to "der Arzt". `german`: the German entries. */
+function withoutPlurals(ranked, bases, german) {
+  const bare = (w) => w.replace(/^(?:der|die|das) /, '');
+  const seen = new Set();
+  return ranked.filter(({ word }) => {
+    const noun = bare(word);
+    const plural = /^die \p{Lu}/u.test(word) && !german.get(noun)?.some((h) => h.parts.length);
+    const repeated = plural && (bases.get(noun) ?? []).some((b) => b.lemma !== noun && seen.has(b.lemma));
+    seen.add(noun);
+    return !repeated;
+  });
+}
+
 function translationFields(ranked, { name = false } = {}) {
   const all = new Set(ranked.map((v) => v.word));
   // "das Englisch" says more than "Englisch". Names are left alone: "Европа" is Europa, not the moon "die Europa".
@@ -109,7 +135,7 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
     if (/^-|-$/.test(lemma)) continue; // "-ung", "Haupt-"
     for (const h of heads) {
       const own = h.parts.length > 0;
-      const { tr, main, score } = translationFields(h.ranked);
+      const { tr, main, score } = translationFields(decent(h.ranked, lemma, 'de'));
       if (!own) {
         if (bases.has(lemma)) continue; // an inflected form some source lists as a word of its own
         // Not in the German Wiktionary: keep headwords of the Russian one and terms that other sources confirm.
@@ -174,9 +200,9 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
  * Russian rows, the same shape; article is empty and `tr` holds German headwords ("das Haus").
  * @param {Map} merged merge().ru
  * @param {Array<{ word: string, given: string[], derived: string[] }>} forms from readOpenRussian()
- * @param {{ zipf: (w: string) => number, sound: Map<string, { ipa: string, audio: string }>, headwords: Iterable<string> }} options
+ * @param {{ zipf: (w: string) => number, sound: Map<string, { ipa: string, audio: string }>, headwords: Iterable<string>, bases: Map, german: Map }} options
  */
-export function russianRows(merged, forms, { zipf, sound, headwords }) {
+export function russianRows(merged, forms, { zipf, sound, headwords, bases, german }) {
   const spelling = russianSpelling(headwords);
   const formsOf = new Map();
   const addForms = (word, list) => {
@@ -194,13 +220,16 @@ export function russianRows(merged, forms, { zipf, sound, headwords }) {
     const key = russianKey(r.word);
     // "-ость" is an ending; "страны" only occurs as a translation of a German plural, the entry is "страна".
     if (/^-|-$/.test(key) || (!r.own && inflected.has(key))) continue;
-    const { tr, main, score } = translationFields(r.ranked, { name: /^\p{Lu}/u.test(r.word) });
+    // Words that can be a plural keep "die Haare" next to "das Haar" (волосы).
+    const ranked = /[аяыи]$/.test(key) ? r.ranked : withoutPlurals(r.ranked, bases, german);
+    const { tr, main, score } = translationFields(decent(ranked, r.word, 'ru'), { name: /^\p{Lu}/u.test(r.word) });
     const words = key.split(' ').length;
     // Explanations such as "житель большого города" are answers, not questions.
     if (!r.own && (words > 3 || (words > 1 && r.ranked[0].sources < 2 && score < 0.45) || (words === 1 && !zipf(r.word) && score < 0.3))) continue;
     const own = new Set(formsOf.get(id) ?? []);
     const s = sound.get(r.word.toLowerCase()) ?? sound.get(key);
-    rows.push({ lang: 'ru', key, lemma: r.word, article: '', cls: '', ipa: s?.ipa ?? '', audio: s?.audio ?? '', tr, main, weight: weigh(score, zipf(r.word)), sources: r.ranked[0]?.sources ?? 0, forms: [...own] });
+    const ipa = s?.ipa && !/\p{Lu}/u.test(r.word) ? s.ipa.toLowerCase() : (s?.ipa ?? ''); // "Со́лнце"
+    rows.push({ lang: 'ru', key, lemma: r.word, article: '', cls: '', ipa, audio: s?.audio ?? '', tr, main, weight: weigh(score, zipf(r.word)), sources: r.ranked[0]?.sources ?? 0, forms: [...own] });
   }
   // Names come after ordinary words that are as common: "марта" is a form of март before it is Martha, but
   // "Германия" is not a form of германий.
@@ -281,6 +310,29 @@ export function proposeGermanForms(rows, zipf) {
     if (!more.length) more = PLURAL.find(([ending]) => ending.test(r.key))[1].split(' ').map((x) => r.key + x);
     r.more = [...(r.more ?? []), ...more.filter(zipf)];
   }
+}
+
+/**
+ * Makes one entry of "z. B." and "z.B." and proposes the other ways to type an abbreviation (`more`): without the
+ * space, with one, without the last dot.
+ */
+export function mergeAbbreviations(rows) {
+  const spaced = (w) => w.replace(/\.\s*(?=\p{L})/gu, '. ');
+  const joined = (w) => w.replace(/\.\s*(?=\p{L})/gu, '.');
+  const byKey = new Map();
+  for (const r of rows) if (r.key.includes('.') && !(byKey.get(r.key)?.tr)) byKey.set(r.key, r);
+  return rows.filter((r) => {
+    if (!r.key.includes('.')) return true;
+    const right = byKey.get(spaced(r.key));
+    if (right && right.key !== r.key) {
+      if (!right.tr) Object.assign(right, { tr: r.tr, main: r.main });
+      right.weight = Math.max(right.weight, r.weight);
+      return false;
+    }
+    const spellings = [r.key, spaced(r.key), joined(r.key)];
+    r.more = [...(r.more ?? []), ...new Set([...spellings, ...spellings.map((w) => w.replace(/(?<=\p{L})\.$/u, ''))])].filter((w) => w !== r.key);
+    return true;
+  });
 }
 
 /** Adds the proposed forms that no translated entry has yet: "folgende" stays with folgend, not folgen. */

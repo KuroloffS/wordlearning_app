@@ -1,0 +1,29 @@
+# Standard articles of nouns for which the dictionaries also list a regional, old or rare one ("das Monat", "der Butter").
+# Learners should not get used to those, so only the articles given here stay; "der/das": both are fine, "der" is more usual.
+# A noun also decides for its compounds: "der Bereich" → der Arbeitsbereich.
+
+der Bereich, der Monat, der Kilometer, der Zentimeter, der Millimeter, der Quadratmeter, der Kubikmeter, der Hektoliter, der Milliliter
+der Grad, der Grad Celsius, der Zoll, der Teller, der Kompromiss, der Dschungel, der Spargel, der Kiefer, der Zement, der Elternteil
+der Triathlon, der Bitcoin, der Podcast, der Suizid, der Kader, der Kamin, der Mars, der Werder, der Klick, der Bikini, der Prospekt
+der Store, der Tsunami, der Gong, der Phosphor, der Asbest, der Keks, der Meteor, der Fries, der Ziegel, der Embryo, der Puder
+der Chor, der Download, der Archipel, der Cannabis, der Python, der Extrakt, der Kundenservice, der Lieferservice, der Pyjama, der Bison
+der Efeu, der Zimt, der Holocaust, der Gau, der Wimpel, der Gewahrsam, der Krake, der Bumerang, der Teer, der Upload, der Karamell
+der Hype, der Launch, der Thermostat, der Formaldehyd, der Mumps, der Radiergummi, der Kebab, der Wirrwarr, der Abszess, der Parka
+der Yak, der Furunkel, der Kardamom, der Aldehyd, der Brösel, der Ischias, der Hummus, der Koks, der Schild, der Safe
+
+die App, die Mail, die E-Mail, die Butter, die SMS, die Couch, die Zwiebel, die Geisel, die Rallye, die Trasse, die Zucchini, die Challenge
+die Stasi, die Brezel, die Firewall, die Salami, die Tram, die Waise, die Machete, die Hantel, die Streu, die Vokabel, die Geschwulst
+die Ersparnis, die Kontur
+
+das Radio, das Foto, das Münster, das Gehalt, das Drittel, das Viertel, das Fünftel, das Zehntel, das Achtel, das Kilo, das Taxi, das Zubehör
+das Mosaik, das Spital, das Kondom, das Fax, das Board, das Ghetto, das Getto, das Thermometer, das Barometer, das Chronometer, das Zepter
+das Pfand, das Patriarchat, das Movie, das Oberteil, das Hinterteil, das Bauteil, das Ersatzteil, das Haschisch, das Polster, das Release
+das Marzipan, das Update, das Revers, das Wismut, das Riff, das Euter, das Snooker, das Lasso, das Komplott, das Terpentin, das Podest
+das Feature, das Raster, das Haiku, das Flair, das Toto, das Backup, das Aerobic, das Biotop, das Plug-in, das Apfelmus, das Mus, das Manna
+das Tetraeder, das Oktaeder, das Polyeder, das Hippodrom, das Headset, das Versäumnis, das Mikroplastik, das Fondue
+
+der/das Account, der/das Gummi, der/das Joghurt, der/das Spam, der/das Kajak, der/das Cartoon, der/das Tweet, der/das Traktat, der/das Hashtag
+der/das Spagat, der/das Viadukt, der/das Mikrometer, der/das Dotter, der/das Rhododendron, der/das Aquädukt
+die/der Samba, die/das Coca-Cola, die/der CIA, die/das County
+das/der Modem, das/der Ozon, das/der Coronavirus, das/der Silo, das/der Rodeo, das/der Zoom, das/der Pogrom, das/der Juwel, das/der Spray
+das/der Tape, das/der Token, das/der Pfefferspray, das/die Henna

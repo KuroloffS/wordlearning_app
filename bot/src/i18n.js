@@ -104,12 +104,12 @@ ${intervalsLine('ru')}
 
 /list – мои слова · /find – поиск и правка · /stats – прогресс · /settings – настройки · /export – экспорт
 
-📖 Словарь: <a href="https://de.wiktionary.org">Викисловарь</a> и <a href="https://openrussian.org">OpenRussian</a>, произношение: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Чего нет в словаре, переводит <a href="https://mymemory.translated.net">MyMemory</a> — такие слова отмечены 🤖.`,
+📖 Словарь: <a href="https://de.wiktionary.org">Викисловарь</a> и <a href="https://en.openrussian.org">OpenRussian</a>, произношение: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Чего нет в словаре, переводит <a href="https://mymemory.translated.net">MyMemory</a> — такие слова отмечены 🤖.`,
     de: () => `<b>So funktioniert es</b>
 
 1️⃣ Schick mir ein Wort – auf Russisch oder Deutsch – und ich finde selbst die Übersetzung und die Aussprache:
-<code>кошка</code> → <b>кошка</b> [ˈkoʂkə] — die Katze
-<code>Haus</code> → <b>дом</b> [dom] — das Haus
+<code>кошка</code> → <b>кошка</b> [ко́шка] — die Katze
+<code>Haus</code> → <b>дом</b> — das Haus
 Jede Form ist recht (<code>кошки</code>, <code>шёл</code>), auch Ausdrücke (<code>как дела</code>) und ganze Listen. Hat ein Wort mehrere Bedeutungen, wählst du die passende mit 🔀.
 Oder mit eigener Übersetzung, eins pro Zeile:
 <code>учить - lernen - Я учу немецкий.</code>
@@ -127,7 +127,7 @@ ${intervalsLine('de')}
 
 /list – meine Wörter · /find – suchen &amp; bearbeiten · /stats – Fortschritt · /settings – Einstellungen · /export – Export
 
-📖 Wörterbuch: <a href="https://de.wiktionary.org">Wiktionary</a> und <a href="https://openrussian.org">OpenRussian</a>, Aussprache: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Was nicht im Wörterbuch steht, übersetzt <a href="https://mymemory.translated.net">MyMemory</a> – diese Wörter sind mit 🤖 markiert.`,
+📖 Wörterbuch: <a href="https://de.wiktionary.org">Wiktionary</a> und <a href="https://en.openrussian.org">OpenRussian</a>, Aussprache: <a href="https://commons.wikimedia.org">Wikimedia Commons</a> (CC BY-SA). Was nicht im Wörterbuch steht, übersetzt <a href="https://mymemory.translated.net">MyMemory</a> – diese Wörter sind mit 🤖 markiert.`,
   },
   first_words: {
     ru: 'Отправьте мне первые слова или попробуйте примеры 👇',

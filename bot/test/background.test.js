@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GrammyError } from 'grammy';
-import { harness, USERS, fakeDictionary } from './helpers.js';
+import { harness, USERS } from './helpers.js';
 import { sendReminders, enrichCards } from '../src/reminders.js';
 import { ensureWebhook, SETUP_VERSION } from '../src/setup.js';
 import { createMemoryDb } from '../src/db/memory.js';
@@ -108,23 +108,27 @@ test('reminders: blocked users are switched off, temporary errors are retried, t
   assert.equal((await sendReminders(h2.bot.api, h2.db, { now: now2 + MINUTE, pauseMs: 0 })).sent, 1);
 });
 
-test('background enrichment adds articles and pronunciation to words added in bulk', async () => {
+test('background: cards from before are completed with article and sound', async () => {
   const h = harness();
   await h.send('/start');
-  await h.send('das Haus - дом');
-  await h.send('Haus - дом (2)\nKatze - кошка\nflaky - x\nlernen - учить\nкошка - die Katze');
-  assert.equal(h.cardByWord('Katze').enriched, false); // more than 3 words: looked up in the background
-  const calls = [];
-  const r = await enrichCards(h.db, fakeDictionary(calls), { limit: 10 });
-  assert.equal(r.done, 4); // "flaky" failed and stays for the next pass
-  // "кошка - die Katze" was turned around when added; it already has its article.
+  const old = (word, translation) => ({ word, translation, example: '' }); // not `enriched`, like the cards of older versions
+  await h.db.addCards(USERS.ru.id, ['das Haus - дом', 'Haus - дом (2)', 'Katze - кошка', 'lernen - учить', 'qwzxv - бессмыслица'].map((p) => old(...p.split(' - '))), h.clock.now);
+  assert.equal(h.cardByWord('Katze').enriched, false);
+  assert.deepEqual(await enrichCards(h.db, h.library, { limit: 2 }), { done: 2 });
+  assert.deepEqual(await enrichCards(h.db, h.library), { done: 3 });
+  assert.deepEqual(await enrichCards(h.db, h.library), { done: 0 });
   assert.equal(h.cardByWord('die Katze').phonetic, '[ˈkat͡sə]');
-  assert.ok(h.cardByWord('Katze'), '"Katze" keeps its name because "die Katze" already exists');
-  assert.equal(h.cardByWord('Katze').phonetic, '[ˈkat͡sə]');
-  assert.ok(h.cardByWord('Haus'), '"Haus" keeps its name because "das Haus" already exists');
-  assert.equal(h.cardByWord('Haus').phonetic, '[haʊ̯s]');
+  assert.equal(h.cardByWord('Haus').phonetic, '[haʊ̯s]'); // keeps its name, because "das Haus" already exists
   assert.equal(h.cardByWord('lernen').phonetic, '[ˈlɛʁnən]');
-  assert.equal(h.cardByWord('flaky').enriched, false);
+  assert.deepEqual([h.cardByWord('qwzxv').translation, h.cardByWord('qwzxv').enriched], ['бессмыслица', true]);
+
+  // Without a connection to the dictionary nothing is marked as done.
+  await h.db.addCards(USERS.ru.id, [old('Hund', 'собака')], h.clock.now);
+  h.db.findEntries = async () => {
+    throw new Error('connection lost');
+  };
+  await assert.rejects(enrichCards(h.db, h.library), /connection lost/);
+  assert.equal(h.cardByWord('Hund').enriched, false);
 });
 
 test('webhook setup: once per token, hourly checks, profile refresh on new version, legacy texts removed', async () => {

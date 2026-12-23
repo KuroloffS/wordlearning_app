@@ -16,7 +16,7 @@ export function germanForms(lemma, pos, own) {
   const out = [];
   if (pos === 'Verb' || pos === 'Hilfsverb') {
     const verb = lemma.split(' ').pop();
-    out.push(`${verb}d`, ...declined(`${verb}d`));
+    out.push(`${verb}d`, ...declined(`${verb}d`), verb.replace(/e?n$/, '')); // "ich seh"
     for (const f of own) {
       if (f.includes(' ')) continue;
       if (/(?:t|en|an)$/.test(f)) out.push(...declined(f)); // participle: gekauft → gekaufte, erschienen → erschienene

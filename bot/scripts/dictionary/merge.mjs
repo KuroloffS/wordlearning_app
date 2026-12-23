@@ -256,21 +256,7 @@ export function meanings(ranked, { maxMeanings = 6, maxWords = 3, floor = 0.1, s
   return out.map(({ score, sources, words }) => ({ score, sources, words }));
 }
 
-/**
- * @param {object} s sources
- *   german:  Map(lemma → [{ pos, article, senses: [{n, rare}], tr: [{ n, words }] }])          de.wiktionary
- *   bases:   Map(form or old spelling → [{ lemma, cls }])                                      de.wiktionary
- *   germanAtRussian:  Map(lemma → [{ kind, gender, senses: [{ n, rare, words }], same }])      ru.wiktionary
- *   russianAtRussian: [{ t, s: [{ n, words: [{ word, gender, sich }] }] }]                     ru.wiktionary
- *   russianAtGerman:  the same shape                                                          de.wiktionary
- *   openRussian:      the same shape                                                          OpenRussian
- *   english:          [{ t, g, pos, de: [{ word, gender, sich }], ru: [{ word }] }]            en.wiktionary
- *   russianHeadwords: iterable of Russian headwords spelled with ё                             ru.wiktionary, OpenRussian
- *   russianTitles:    Set of the Russian headwords of                                         ru.wiktionary
- *   russianKinds:     Map(russian key → Set('n' noun | 'v' verb | 'a' adjective | 'o' other)) OpenRussian
- *   zipf: { de: (word) => 0…8, ru: (word) => 0…8 }                                            word frequency
- * @returns {{ de: Map, ru: Map }} de: lemma → [{ cls, article, pos, parts, ranked }], ru: key → { word, own, ranked }
- */
+/** How the Russian words are spelled in the word lists: ё or е. */
 export const russianSpelling = (headwords) => {
   const spellings = new Map(); // russianKey → Set of spellings
   for (const w of headwords) {
@@ -295,6 +281,21 @@ export const russianSpelling = (headwords) => {
   };
 };
 
+/**
+ * @param {object} s sources
+ *   german:  Map(lemma → [{ pos, article, senses: [{n, rare}], tr: [{ n, words }] }])          de.wiktionary
+ *   bases:   Map(form or old spelling → [{ lemma, cls }])                                      de.wiktionary
+ *   germanAtRussian:  Map(lemma → [{ kind, gender, senses: [{ n, rare, words }], same }])      ru.wiktionary
+ *   russianAtRussian: [{ t, s: [{ n, words: [{ word, gender, sich }] }] }]                     ru.wiktionary
+ *   russianAtGerman:  the same shape                                                          de.wiktionary
+ *   openRussian:      the same shape                                                          OpenRussian
+ *   english:          [{ t, g, pos, de: [{ word, gender, sich }], ru: [{ word }] }]            en.wiktionary
+ *   russianHeadwords: iterable of Russian headwords spelled with ё                             ru.wiktionary, OpenRussian
+ *   russianTitles:    Set of the Russian headwords of                                         ru.wiktionary
+ *   russianKinds:     Map(russian key → Set('n' noun | 'v' verb | 'a' adjective | 'o' other)) OpenRussian
+ *   zipf: { de: (word) => 0…8, ru: (word) => 0…8 }                                            word frequency
+ * @returns {{ de: Map, ru: Map }} de: lemma → [{ cls, article, pos, parts, ranked }], ru: key → { word, own, ranked }
+ */
 export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, commonRu = 0.2 } = {}) {
   const known = (w) => s.german.has(w);
   const { keyOf, careful } = russianSpelling(s.russianHeadwords);

@@ -2,6 +2,7 @@
 // Data access on top of Supabase (service_role key, server side only).
 // Timestamps go in and come out as milliseconds, so the scheduler in js/srs.js can use them directly.
 import { createClient } from '@supabase/supabase-js';
+import { mapLimit } from '../translate.js';
 
 const iso = (ms) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (v) => (v == null ? null : Date.parse(v));
@@ -29,9 +30,9 @@ function check({ data, error, count }) {
   return count ?? data;
 }
 
-/** Strips characters that have meaning inside a PostgREST `or=` filter. */
+/** Characters that have a meaning inside a PostgREST `or=` filter become "_", which stands for any character ("geht's"). */
 function safePattern(q) {
-  return String(q).replace(/[,()%*\\:"'.]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+  return String(q).trim().replace(/[,()%*\\:"'’.]/g, '_').replace(/\s+/g, ' ').slice(0, 50);
 }
 
 export function createSupabaseDb(url, serviceKey) {
@@ -113,12 +114,17 @@ export function createSupabaseDb(url, serviceKey) {
       return true;
     },
 
-    /** Returns 'ok', 'duplicate' (another card has this word) or 'missing'. */
-    async updateCardText(userId, id, { word, translation, example }) {
+    /**
+     * Gives a card other content; its progress stays. Returns 'ok', 'duplicate' (another card has this word) or 'missing'.
+     * Without `enriched` the transcription and recording of a new word are left to the background job.
+     */
+    async updateCardText(userId, id, { word, translation, example, phonetic = '', audio_url = '', enriched = false }) {
       const card = await this.getCard(userId, id);
       if (!card) return 'missing';
       const patch = { word: word.trim().slice(0, 200), translation: translation.trim().slice(0, 300), example: (example ?? '').trim().slice(0, 500) };
-      if (patch.word.toLowerCase() !== card.word.toLowerCase()) Object.assign(patch, { phonetic: '', audio_url: '', audio_file_id: '', enriched: false });
+      if (enriched || patch.word.toLowerCase() !== card.word.toLowerCase()) {
+        Object.assign(patch, { phonetic: phonetic.slice(0, 100), audio_url, enriched, ...(audio_url === card.audio_url ? {} : { audio_file_id: '' }) });
+      }
       const { error } = await sb.from('cards').update(patch).eq('user_id', userId).eq('id', id);
       if (error?.code === '23505') return 'duplicate';
       if (error) throw new Error(`Supabase: ${error.message}`);
@@ -219,7 +225,7 @@ export function createSupabaseDb(url, serviceKey) {
     },
 
     async cardsToEnrich(limit) {
-      return check(await sb.from('cards').select('id, word').eq('enriched', false).order('created_at').limit(limit));
+      return check(await sb.from('cards').select('id, word, translation').eq('enriched', false).order('created_at').limit(limit));
     },
 
     /** Stores pronunciation data; `word` (e.g. with the article added) is skipped if the user already has that word. */
@@ -236,6 +242,38 @@ export function createSupabaseDb(url, serviceKey) {
     /** Remembers Telegram's file id of an uploaded pronunciation so it is not downloaded again. */
     async saveAudioFileId(id, fileId) {
       check(await sb.from('cards').update({ audio_file_id: String(fileId).slice(0, 200) }).eq('id', id));
+    },
+
+    // ---------- dictionary (see words.js for what the rows mean) ----------
+
+    /** Entries that one of the keys belongs to, as headword or as inflected form; `matched` says by which keys. */
+    async findEntries(keys) {
+      const parts = Array.from({ length: Math.ceil(keys.length / 300) }, (_, i) => keys.slice(i * 300, (i + 1) * 300));
+      const lists = await mapLimit(parts, 4, async (p_keys) => check(await sb.rpc('dictionary_find', { p_keys })));
+      const byId = new Map();
+      for (const row of lists.flat()) {
+        if (byId.has(row.id)) byId.get(row.id).matched.push(...row.matched);
+        else byId.set(row.id, row);
+      }
+      return [...byId.values()];
+    },
+
+    /** Entries by id, in this order. */
+    async entriesById(ids) {
+      const rows = check(await sb.from('dictionary').select('id, lang, key, lemma, article, cls, ipa, audio, tr, main, weight').in('id', ids));
+      return ids.map((id) => rows.find((r) => r.id === id)).filter(Boolean);
+    },
+
+    /** Entries with a similar spelling and a translation, the most similar first. */
+    async similarEntries(key, lang) {
+      return check(await sb.rpc('dictionary_similar', { p_word: key, p_lang: lang }));
+    },
+
+    /** MyMemory's answer, requested by the database (see createTranslator). */
+    async machineTranslate(text, from, to, email) {
+      const answer = check(await sb.rpc('machine_translate', { p_text: text, p_from: from, p_to: to, p_email: email ?? null }));
+      if (answer.status !== 200) throw new Error(`MyMemory through the database: ${answer.error ?? `HTTP ${answer.status}`}`);
+      return JSON.parse(answer.body);
     },
 
     async getAppState(key) {

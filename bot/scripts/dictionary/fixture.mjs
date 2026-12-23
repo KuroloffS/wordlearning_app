@@ -1,4 +1,4 @@
-// Picks the entries that the bot's tests need from the built dictionary, so that the tests run on real data:
+// Picks the entries that the bot's tests need from the data files, so that the tests run on real data:
 //   node fixture.mjs ../../../supabase/dictionary ../../test/dictionary.tsv
 // It takes every entry that one of these words could mean, not only the obvious one.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,20 +6,23 @@ import { join } from 'node:path';
 import { dictionaryKeys } from '../../src/words.js';
 
 const WORDS = `
-Haus, Katze, Hund, Sonne, Maus, Apfel, Buch, Kind, Mann, Frau, Wasser, Zeit, Tag, Tisch, Stuhl, Lehrer
-eins, zwei, drei, schnell, schön, müde, grün, Grüne, gut, groß, alt, neu, sehr, nicht, ich, das, mir
-lernen, sprechen, essen, trinken, gehen, sein, müssen, freuen, sich freuen, halten, waschen, warten, aufstehen, laufen
-Schmetterling, Bildband, Vorgeschmack, Ratschlag, Fahrrad, fahren, Fahrrad fahren, Vogel, Hausarbeit, Bahnhof, Straße, Spaß
-Bank, Band, Bild, See, Laster, Blog, wissen, weiß, arm, Arm, Angestellte, Mädchen, Schloss, Obergeschoss, dass
-Einführung, Seminar, Austausch, Programm, Schule, Freund, Sommer, Reise
-guten Morgen, wie geht's, Pause machen, mit freundlichen Grüßen, z. B., die Nase voll haben, der Reihe nach, im Laufe, das heißt
-дом, кошка, собака, солнце, яблоко, мышь, книга, вода, день, время, друг, птица, велосипед, бабочка, банк, скамейка
-учить, говорить, идти, радоваться, держать, держаться, вставать, ждать, быстрый, красивый, хороший, усталый
-лук, замок, всё, все, мир, привет, молоко, сделать, спасибо, фотоальбом, предвкушение, совет, том, лента, группа
-доброе утро, как дела, с уважением, делать перерыв
+Haus, Katze, Hund, Sonne, Maus, Apfel, Buch, Kind, Mann, Frau, Wasser, Zeit, Tag, Tisch, Lehrer, Schlüssel
+eins, zwei, drei, schnell, schön, müde, gut, besser, am besten, grün, sehr, nicht, keine, ich, haben, heute, mein, spielen
+lernen, sprechen, essen, trinken, gehen, sein, freuen, sich freuen, halten, sich halten, waschen, warten, warten auf, aufstehen, laufen
+Schmetterling, Bildband, Vorgeschmack, Ratschlag, Fahrrad, fahren, Fahrrad fahren, Vogel, Straße, Mädchen, Schloss, dass
+Bank, Band, Blog, wissen, weiß, arm, Arm, Angestellte, Krankenhaus, Fernseher, Geschäft, hallo, Hut, Zwiebel, Bogen, machen
+Einführung, Seminar, Austausch, Programm, Bus
+guten Morgen, wie geht's, mit freundlichen Grüßen, z. B., die Nase voll haben, der Reihe nach, das heißt
+дом, кошка, собака, солнце, яблоко, мышь, книга, вода, один, два, три, улица, ключ, быстрый, красивый, предвкушение
+учить, говорить, идти, радоваться, держаться, вставать, делать, сделать, мыться, лук, замок, всё, все, мир, привет, молоко
+доброе утро, как дела, у меня нет времени
 `;
 
 const [dir, target] = process.argv.slice(2);
+if (!dir || !target) {
+  console.error('Usage: node fixture.mjs DATA_DIR TARGET_FILE');
+  process.exit(1);
+}
 const keys = new Set(WORDS.split(/[,\n]/).map((w) => w.trim()).filter(Boolean).flatMap((w) => dictionaryKeys(w)));
 const lines = readdirSync(dir)
   .filter((f) => f.endsWith('.tsv'))

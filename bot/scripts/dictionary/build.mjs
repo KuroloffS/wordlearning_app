@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { cardTranslation, dictionaryKeys, rankRows } from '../../src/words.js';
 import { exportRows } from './export.mjs';
 import { merge } from './merge.mjs';
-import { applyReviewed, readReviewed } from './review.mjs';
-import { addProposedForms, germanRows, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
+import { applyArticles, applyReviewed, readArticles, readReviewed } from './review.mjs';
+import { addProposedForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
 import { loadSources } from './sources.mjs';
 
 /** All rows of one language, 'de' (German words with Russian translations) or 'ru'. */
@@ -18,10 +18,14 @@ export function buildRows(s, lang) {
   let rows =
     lang === 'de'
       ? germanRows(merged.de, s.bases, { zipf, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase })
-      : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords });
+      : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de });
   rows = applyReviewed(rows, readReviewed(lang), lang, zipf, lang === 'de' ? s.letterCase : undefined);
   if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, zipf);
-  else proposeGermanForms(rows, zipf);
+  else {
+    applyArticles(rows, readArticles());
+    proposeGermanForms(rows, zipf);
+  }
+  rows = mergeAbbreviations(rows);
   addProposedForms(rows);
   return rows;
 }

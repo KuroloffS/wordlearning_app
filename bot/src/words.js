@@ -55,6 +55,15 @@ export function rankRows(rows, text, lang = langOf(text), share = 0) {
   const keys = dictionaryKeys(rest, lang);
   const infinitive = rows.some((r) => r.cls === 'v' && r.key === keys[0]);
   const scored = rows.map((row) => ({ row, score: fit(row, rest, article, keys, infinitive) })).sort((a, b) => b.score - a.score);
+  if (lang === 'de' && !article && !isUpper(rest)) {
+    // "weg", "arm" and "deutsch" are words of their own: they come before "der Weg", even if that is more frequent.
+    const noun = scored.find((x) => x.row.cls === 'n');
+    const small = scored.find((x) => x.row.key === keys[0] && x.row.cls !== 'n' && !isUpper(x.row.lemma));
+    if (noun && small && noun.score > small.score && noun.score < small.score * 5) {
+      [noun.score, small.score] = [small.score, noun.score];
+      scored.sort((a, b) => b.score - a.score);
+    }
+  }
   return scored.filter((x) => x.score >= scored[0].score * share).map((x) => x.row);
 }
 
@@ -136,6 +145,11 @@ export function readings(text, lang = langOf(text)) {
   };
   let typed = String(text ?? '').trim();
   add(typed);
+  const numbered = typed.match(/^\d{1,3}[.)]\s*(\p{L}.*)$/su); // "1. Haus" from a list, but "1. Mai" has an entry
+  if (numbered) {
+    typed = numbered[1];
+    add(typed);
+  }
   if (lang === 'de') {
     const last = typed.match(/^(.*\p{L})[\s,(]+(der|die|das|[mfn](?=[.)]*$))[.)]*$/iu); // "Haus, das", "Haus (n)"
     if (last) {
