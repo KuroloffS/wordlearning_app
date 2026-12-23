@@ -709,7 +709,7 @@ export function createBot(token, db, { library, clock = Date.now, botInfo, rando
       );
     }
     // The BOM makes Excel open UTF-8 (Cyrillic, umlauts) correctly.
-    const bytes = new TextEncoder().encode('﻿' + rows.join('\n'));
+    const bytes = new TextEncoder().encode('\ufeff' + rows.join('\n'));
     await ctx.replyWithDocument(new InputFile(bytes, 'my-words.csv'), { caption: T(ctx, 'export_caption', cards.length) });
   });
 
