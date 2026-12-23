@@ -3,8 +3,8 @@
 1564923712	de	ein	ein		o	[aɪ̯n]	d8/De-ein.ogg	один	1	302	ein|eins|eine|einer|einem|einen|eines|nen|nem|ner
 642981724	de	dass	dass		o	[das]	74/De-dass.ogg	что; чтобы	1	222	dass|daß|dasz
 788882853	de	haben	haben		v	[ˈhaːbn̩]	fc/De-haben.ogg	иметь, обладать	1	174	haben|habe|hast|hat|hatte|gehabt|hätte|hab|habt|habest|habet|hattest|hatten|hätten|habend|hattet|hättest|hättet|hätt|habs|habende|habenden|habender|hastes|hate|haten|hater|hates|hatem|gehabte|gehabten|habte|habter
-637886793	de	sein	sein		v	[zaɪ̯n]	c7/De-sein.ogg	быть, существовать	1	174	sein|bin|bist|ist|war|gewesen|wäre|sei|seid|sind|is|warst|waren|wart|seiend|seist|seiest|seien|seiet|wärst|wärest|wären|wärt|wäret|seyn|wär|wärs|wars|ists|seind|biste|bisten|iste|isten|ister|istes
-1470402626	de	sein	sein		o	[zaɪ̯n]	c7/De-sein.ogg	свой, его	1	133	sein|seiner|seine|seinen|seinem|seines|seins|seyn|wär|wärs|wars|ists
+637886793	de	sein	sein		v	[zaɪ̯n]	c7/De-sein.ogg	быть, являться; существовать	1	174	sein|bin|bist|ist|war|gewesen|wäre|sei|seid|sind|is|warst|waren|wart|seiend|seist|seiest|seien|seiet|wärst|wärest|wären|wärt|wäret|seyn|wär|wärs|wars|ists|seind|biste|bisten|iste|isten|ister|istes
+1470402626	de	sein	sein		o	[zaɪ̯n]	c7/De-sein.ogg	его, свой	1	133	sein|seiner|seine|seinen|seinem|seines|seins|seyn|wär|wärs|wars|ists
 1796772394	de	machen	machen		v	[ˈmaxn̩]	fe/De-machen.ogg	делать	1	119	machen|mache|machst|macht|machte|gemacht|mach|machend|machet|machten|machest|machtest|machtet|machts|machende|machenden|machender|machendes|machste
 629039763	de	sehr	sehr		o	[zeːɐ̯]	4a/De-sehr.ogg	очень, весьма	1	116	sehr
 1960896263	de	zeit	Zeit	die	n	[t͡saɪ̯t]	e7/De-Zeit.ogg	время; пора	1	112	zeit|zeiten|zeits
@@ -31,7 +31,7 @@
 1167790955	de	sprechen	sprechen		v	[ˈʃpʁɛçn̩]	74/De-sprechen.ogg	говорить, разговаривать	1	37.4	sprechen|spreche|sprichst|spricht|sprach|gesprochen|spräche|sprich|sprecht|sprachen|sprachst|spracht|sprechest|sprechet|sprächest|sprächen|sprächet|sprächst|sprächt|sprech|gesprochene|gesprochenen|gesprochener|gesprochenes|gesprochenem
 64800652	de	straße	Straße	die	n	[ˈʃtʁaːsə]	5d/De-Straße.ogg	улица; дорога; стрит; пролив	2	36.8	straße|straßen|strasse
 792992723	de	wasser	Wasser	das	n	[ˈvasɐ]	75/De-Wasser.ogg	вода; минеральная вода	1	36.2	wasser|wässer|wassers|wassern|wässern
-1288412822	de	kind	Kind	das	n	[kɪnt]	2f/De-Kind.ogg	ребёнок, чадо, дитя	1	35.9	kind|kinder|kindes|kinds|kinde|kindern
+1288412822	de	kind	Kind	das	n	[kɪnt]	2f/De-Kind.ogg	ребёнок, дитя	1	35.9	kind|kinder|kindes|kinds|kinde|kindern
 272351272	de	fahren	fahren		v	[ˈfaːʁən]	b4/De-fahren.ogg	ехать, водить, ездить; везти, возить; управлять; направляться	1	35.7	fahren|fahre|fährst|fährt|fuhr|gefahren|führe|fahr|fuhrt|führst|fahrest|fahret|fuhrst|fuhren|führest|führet|fährste|gefahrene|gefahrenen|gefahrener|gefahrenem
 1663889674	de	programm	Programm	das	n	[pʁoˈɡʁam]	d2/De-Programm.ogg	программа	1	33.9	programm|programme|programms|programmes|programmen
 1835417241	de	wissen	wissen		v	[ˈvɪsn̩]	d6/De-wissen.ogg	знать	1	33.4	wissen|weiß|weißt|wusste|gewusst|wüsste|wisse|wisset|wisst|wussten|wüssten|wusstest|wusstet|wüsstet|wissend|wüsstest|wissest|wissende|wissenden|wissender|wissendes|wissendem|wiss|gewusste|gewussten
@@ -55,7 +55,7 @@
 1804913432	de	einführung	Einführung	die	n	[ˈaɪ̯nˌfyːʁʊŋ]	93/De-Einführung.ogg	введение	1	18.6	einführung|einführungen
 1147665289	de	geschäft	Geschäft	das	n	[ɡəˈʃɛft]	35/De-Geschäft.ogg	магазин; бизнес, сделка	2	18.5	geschäft|geschäfte|geschäftes|geschäfts|geschäften
 449233065	de	katze	Katze	die	n	[ˈkat͡sə]	40/De-Katze.ogg	кошка	1	18.5	katze|katzen
-160333688	de	wissen	Wissen	das	n	[ˈvɪsn̩]	3e/De-Wissen.ogg	знание, осведомлённость	1	18.2	wissen|wissens
+160333688	de	wissen	Wissen	das	n	[ˈvɪsn̩]	3e/De-Wissen.ogg	знания, знание	1	18.2	wissen|wissens
 1726201814	de	am besten	am besten		o			лучше всего	1	18.1	am besten
 190590056	de	schlüssel	Schlüssel	der	n	[ˈʃlʏsl̩]	de/De-Schlüssel.ogg	ключ	1	18.1	schlüssel|schlüssels|schlüsseln
 449642453	de	trinken	trinken		v	[ˈtʁɪŋkn̩]	59/De-trinken.ogg	пить	1	17.9	trinken|trinke|trinkst|trinkt|trank|getrunken|tränke|trink|trinkend|tranken|trinket|trinkest|trankst|tränkest|tränkt|tränket|trankt|tränken|tränkst|trinkende|trinkenden|trinkender|getrunkene|getrunkenen
@@ -69,7 +69,7 @@
 1247680360	de	müde	müde		o	[ˈmyːdə]	9d/De-müde.ogg	усталый, утомлённый, уставший	1	16	müde|müder|müdesten|müdem|müden|müdes|müderem|müderen|müderer|müderes|müdere|müdestem|müdester|müdestes|müdeste
 1282951120	de	band	Band	der	n	[bant]	1a/De-Band.oga	том	1	15.5	band|bände|bandes|bänden
 722619394	de	blog	Blog	der/das	n	[blɔk]	19/De-Blog.ogg	блог	1	15.4	blog|blogs
-873011279	de	band	Band	das	n	[bant]	1a/De-Band.oga	лента; связь, узы	2	15.3	band|bänder|bande|bandes|bändern|banden
+873011279	de	band	Band	das	n	[bant]	1a/De-Band.oga	лента; связь, узы	2	15.3	band|bänder|bande|bandes|bändern
 771989189	de	maus	Maus	die	n	[maʊ̯s]	eb/De-Maus.ogg	мышь, мышка	1	13.8	maus|mäuse|mäusen
 1845735219	de	fahrrad	Fahrrad	das	n	[ˈfaːɐ̯ˌʁaːt]	b0/De-Fahrrad.ogg	велосипед, велик	1	13.2	fahrrad|fahrräder|fahrrades|fahrrads|fahrrade|fahrrädern
 1621161373	de	der reihe nach	der Reihe nach		o			один за другим, по очереди, по одному; последовательно; поочерёдный	1	12.7	der reihe nach|reihe nach
@@ -92,7 +92,7 @@
 1907535250	de	grün	Grün	das	n	[ɡʁyːn]	51/De-Grün.ogg	зелень; зелёный; зелёный цвет; зелёнка	1	6.15	grün|grüns|grünn
 918664903	de	fahrrad fahren	Fahrrad fahren		o			ездить на велосипеде	1	6.14	fahrrad fahren
 1777477571	de	zwiebel	Zwiebel	die	n	[ˈt͡sviːbl̩]	74/De-Zwiebel.ogg	лук; луковица	1	5.96	zwiebel|zwiebeln|zwiebels
-1637637853	de	gut	Gut	das	n	[ɡuːt]	60/De-Gut.ogg	имущество, имение; усадьба, поместье; благо, товар	1	5.49	gut|güter|guts|gütern
+1637637853	de	gut	Gut	das	n	[ɡuːt]	60/De-Gut.ogg	имущество, товар; имение	2	5.49	gut|güter|guts|gütern
 1253122911	de	hallo	Hallo	das	n	[haˈloː]	6c/De-Hallo.ogg	галдёж, шум, крик; алло; здравствуй; здравствуйте; привет; здорово	2	5.04	hallo|hallos|hallon
 1740367062	de	trinken	Trinken	das	n	[ˈtʁɪŋkn̩]	91/De-Trinken.ogg	питьё	1	4.81	trinken|trinkens
 919335301	de	arm	arm		o	[aʁm]	cc/De-arm.ogg	бедный; бедно	1	4.62	arm|ärmer|ärmsten|arme|armer|armen|ärmste|ärmstes|ärmster|ärmstem|ärmere|ärmeres|ärmerer|ärmeren|ärmerem|armes|armem

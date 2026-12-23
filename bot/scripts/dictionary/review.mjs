@@ -74,7 +74,8 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
       continue;
     }
     if (!row || removed.has(row)) {
-      const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article));
+      // An entry of the same kind, or the one this line replaces ("der Napoleon = -", then "Napoleon = …").
+      const like = row ?? (byKey.get(key) ?? []).find((r) => (r.cls === 'n') === Boolean(article) || (removed.has(r) && r.lemma === lemma));
       row = { lang, key, lemma, article, cls: article ? 'n' : e.cls || (/^sich \S+$/.test(lemma) ? 'v' : 'o'), ipa: like?.ipa ?? '', audio: like?.audio ?? '', tr: '', main: 1, weight: like?.weight ?? 0, forms: [...(like?.forms ?? KNOWN_FORMS[lang][lemma]?.split(' ') ?? [])], weak: like?.weak };
       rows.push(row);
       remember(row); // a later line about the same word replaces this one

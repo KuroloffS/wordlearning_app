@@ -8,7 +8,7 @@ import { cardTranslation, dictionaryKeys, rankRows } from '../../src/words.js';
 import { exportRows } from './export.mjs';
 import { merge } from './merge.mjs';
 import { applyArticles, applyReviewed, carryArticles, readArticles, readReviewed } from './review.mjs';
-import { addProposedForms, dropHidingForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
+import { addProposedForms, balanceLanguages, dropHidingForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
 import { loadSources } from './sources.mjs';
 
 /** All rows of one language, 'de' (German words with Russian translations) or 'ru'. */
@@ -22,6 +22,7 @@ export function buildRows(s, lang) {
     s.letterCase,
   );
   applyArticles(german, readArticles());
+  balanceLanguages(german);
   let rows = german;
   if (lang === 'ru') {
     rows = russianRows(merged.ru, s.openRussianForms, { zipf: s.zipf.ru, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru });

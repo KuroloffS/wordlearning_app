@@ -5,7 +5,7 @@ import { assignIds, commonsPath } from '../scripts/dictionary/export.mjs';
 import { germanForms, russianNoun } from '../scripts/dictionary/inflect.mjs';
 import { articleByRule, compoundArticle, isAdjectivalNoun, merge, smallLetter, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
 import { applyArticles, applyReviewed, carryArticles, parseMeanings, parseReviewed, readArticles, readReviewed } from '../scripts/dictionary/review.mjs';
-import { addProposedForms, decent, dropHidingForms, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
+import { addProposedForms, balanceLanguages, decent, dropHidingForms, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
 import { parseGermanPage } from '../scripts/dictionary/wiktionary.mjs';
 import { audioUrl, headword, rankRows, splitMeanings } from '../src/words.js';
 
@@ -31,7 +31,7 @@ test('hand-checked lists: every line can be read and is written in the right alp
     for (const e of list) {
       const what = `${e.head} = ${e.tr}`;
       assert.doesNotMatch(what, mixed);
-      if (lang === 'de') assert.match(e.head, /[a-z]/i, what);
+      if (lang === 'de') assert.match(e.head, /[a-z\d]/i, what); // also "1."
       else assert.match(e.head, /[а-яё]/i, what);
       if (e.remove) continue;
       assert.ok(e.tr && splitMeanings(e.tr).flat().every(Boolean), what);
@@ -96,6 +96,23 @@ test('hand-checked lines: other spellings of the same word', () => {
   const out = applyReviewed(rows, 'ТВ = das Fernsehen\nГорький = Gorki ?', 'ru', () => 4);
   assert.deepEqual(seen(out), ['ТВ = das Fernsehen', 'горький = bitter', 'Горький = Gorki']); // the writer does not replace the adjective
   assert.equal(rankRows(out.slice(1), 'горький')[0].tr, 'bitter');
+});
+
+test('hand-checked lines: an entry that replaces another keeps its forms', () => {
+  const rows = [row('der', 'Napoleon', 'Наполеон', { weight: 3, ipa: 'naˈpoːleɔn', forms: ['napoleons'] }), row('der', 'Horst', 'гнездо', { weight: 2, forms: ['horste'] })];
+  const out = applyReviewed(rows, 'der Napoleon = -\nNapoleon = Наполеон\nHorst = Хорст !', 'de', () => 4);
+  assert.deepEqual(seen(out), ['der Horst = гнездо', 'Napoleon = Наполеон', 'Horst = Хорст']);
+  assert.deepEqual([out[1].forms, out[1].ipa, out[1].weight], [['napoleons'], 'naˈpoːleɔn', 3]);
+  assert.deepEqual(out[2].forms, []); // the first name has nothing to do with the nest
+});
+
+test('a language and its adjective: the capital letter decides', () => {
+  const forms = ['türkischen', 'türkische'];
+  const rows = [row('das', 'Türkisch', 'турецкий язык', { weight: 4.6, forms }), row('', 'türkisch', 'турецкий', { weight: 1.7, forms }), row('das', 'Englisch', 'английский язык', { weight: 6 }), row('', 'englisch', 'английский', { weight: 17 }), row('das', 'Gotisch', 'готский язык', { weight: 0.08 }), row('', 'gotisch', 'готический', { weight: 0.8 }), row('das', 'Gemisch', 'смесь'), row('das', 'Irisch', '', { weight: 0 }), row('', 'irisch', 'ирландский', { weight: 2 })];
+  balanceLanguages(rows);
+  const first = (word) => headword(rankRows(rows.filter((r) => [r.key, ...r.forms].includes(word.toLowerCase())), word)[0]);
+  assert.deepEqual(['türkischen', 'türkisch', 'Türkisch', 'englisch', 'Englisch', 'Gotisch'].map(first), ['türkisch', 'türkisch', 'das Türkisch', 'englisch', 'das Englisch', 'gotisch']);
+  assert.deepEqual(rows.slice(4).map((r) => r.weight), [0.08, 0.8, 1, 0, 2]); // a language of the past; no adjective; no translation
 });
 
 test('forms that hide a word of their own', () => {

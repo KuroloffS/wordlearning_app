@@ -209,6 +209,24 @@ export function germanRows(merged, bases, { zipf, titles, letterCase, readings =
   return rows;
 }
 
+const LANGUAGE = 0.5; // nouns with this weight are languages people talk about: "Italienisch", but not "Gotisch"
+
+/**
+ * "türkischen" is the adjective, "Türkisch" the language, whichever of them the lists count more often: with equal
+ * weights the capital letter decides (rankRows in src/words.js). "Gotisch" stays the adjective, because phones
+ * capitalise the first word of a message anyway.
+ */
+export function balanceLanguages(rows) {
+  const adjectives = new Map();
+  for (const r of rows) if (r.cls === 'o' && r.tr && /^\p{Ll}.*isch$/u.test(r.lemma)) adjectives.set(r.key, r);
+  for (const r of rows) {
+    const adjective = r.cls === 'n' && r.tr && /^(?:das)?$/.test(r.article) ? adjectives.get(r.key) : undefined;
+    if (!adjective) continue;
+    adjective.weight = Math.max(r.weight, adjective.weight);
+    if (r.weight >= LANGUAGE) r.weight = adjective.weight;
+  }
+}
+
 /**
  * Russian rows, the same shape; article is empty and `tr` holds German headwords ("das Haus").
  * @param {Map} merged merge().ru
