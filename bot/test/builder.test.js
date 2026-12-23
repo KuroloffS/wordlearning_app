@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assignIds, commonsPath } from '../scripts/dictionary/export.mjs';
 import { germanForms, russianNoun } from '../scripts/dictionary/inflect.mjs';
-import { articleByRule, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
+import { articleByRule, smallLetter, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
 import { applyArticles, applyReviewed, parseMeanings, parseReviewed, readArticles, readReviewed } from '../scripts/dictionary/review.mjs';
-import { addProposedForms, decent, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
-import { audioUrl, splitMeanings } from '../src/words.js';
+import { addProposedForms, decent, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
+import { audioUrl, headword, rankRows, splitMeanings } from '../src/words.js';
 
 const row = (article, lemma, tr, more = {}) => ({ lang: 'de', key: lemma.toLowerCase(), lemma, article, cls: article ? 'n' : 'o', ipa: '', audio: '', tr, main: 1, weight: 1, forms: [], ...more });
 const seen = (rows) => rows.map((r) => `${r.article} ${r.lemma} = ${r.tr}`.trim());
@@ -68,6 +68,52 @@ sich ärgern = сердиться, злиться`;
   assert.ok(out[3].weight > out[2].weight); // "!"
   assert.equal(out[5].cls, 'v');
   assert.ok(out[4].weight > 0);
+});
+
+test('hand-checked lines: a word of its own before a form of another word', () => {
+  const rows = [
+    row('', 'mindern', 'уменьшать', { cls: 'v', weight: 5, forms: ['mindern', 'minder'] }),
+    row('', 'minder', 'менее', { weight: 0.1 }),
+    row('das', 'x', 'икс'),
+    row('das', 'X', 'икс'),
+  ];
+  const out = applyReviewed(rows, 'minder = менее, меньше !\ndas x = -', 'de', () => 4);
+  assert.equal(headword(rankRows(out.filter((r) => [r.key, ...r.forms].includes('minder')), 'minder')[0]), 'minder');
+  assert.deepEqual(seen(out), ['mindern = уменьшать', 'minder = менее, меньше', 'das X = икс']);
+});
+
+test('forms go to the word they belong to in real texts', () => {
+  const rows = [
+    row('die', 'Angabe', 'указание', { forms: ['angaben'] }),
+    row('', 'angeben', 'указывать', { cls: 'v', forms: ['angaben', 'angibt', 'angebe'] }),
+    row('die', 'Frage', 'вопрос', { forms: ['fragen'] }),
+    row('', 'fragen', 'спрашивать', { cls: 'v', forms: ['frage', 'fragt'] }),
+    row('der', 'Pol', 'полюс', { forms: ['pols', 'pole'] }),
+    row('', 'früh', 'ранний', { forms: ['früher', 'früheren'] }),
+    row('', 'früher', 'раньше; прежний', { forms: ['früheren'] }),
+  ];
+  const texts = {
+    angaben: [['n:angabe', 2123], ['v:angeben', 6]],
+    frage: [['n:frage', 900]], // news don't say "ich frage"
+    fragen: [['n:frage', 500], ['v:fragen', 700]],
+    pole: [['n:gibt es hier nicht', 40]], // no entry for the other word: better a rare answer than none
+    früheren: [['o:früh', 300]], // "früher" is a form of früh itself: both may keep "früheren"
+  };
+  dropRareReadings(rows, (form) => texts[form] ?? null, 'de');
+  assert.deepEqual(rows.map((r) => r.forms), [['angaben'], ['angibt', 'angebe'], ['fragen'], ['frage', 'fragt'], ['pols', 'pole'], ['früher', 'früheren'], ['früheren']]);
+
+  const russian = [
+    { ...row('', 'смог', 'der Smog', { forms: ['смогу', 'смогом'] }), lang: 'ru' },
+    { ...row('', 'смочь', 'können', { forms: ['смогу', 'смог'] }), lang: 'ru' },
+  ];
+  const shares = { смогу: [['смочь', 0.88], ['смог', 0.12]], смог: [['смочь', 0.97], ['смог', 0.03]] };
+  dropRareReadings(russian, (form) => shares[form] ?? null, 'ru');
+  assert.deepEqual(russian.map((r) => r.forms), [['смогом'], ['смогу', 'смог']]); // "смог" stays a word of its own
+});
+
+test('small and capital letters of translations', () => {
+  const titles = new Set(['версия', 'Франк', 'франк', 'третий мир', 'Берлин']);
+  assert.deepEqual(['Версия', 'Франк', 'Третий мир', 'Берлин', 'Красный Крест'].map((w) => smallLetter(w, titles)), ['версия', 'Франк', 'третий мир', 'Берлин', 'Красный Крест']);
 });
 
 test('only the standard articles stay, for compounds, too', () => {

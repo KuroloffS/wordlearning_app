@@ -29,6 +29,10 @@ export function loadSources(work, openRussianDir) {
     const key = russianKey(word);
     moreRussianForms.set(key, [...(moreRussianForms.get(key) ?? []), ...list]);
   }
+  const readings = (lang) => {
+    const list = new Map(Object.entries(JSON.parse(readFileSync(`${work}/readings.${lang}.json`, 'utf8'))));
+    return (form) => (list.has(form) ? Object.entries(list.get(form)) : null);
+  };
   const capitals = new Map(Object.entries(JSON.parse(readFileSync(`${work}/capitals.json`, 'utf8'))));
   return {
     german,
@@ -45,6 +49,7 @@ export function loadSources(work, openRussianDir) {
     russianTitles: new Set(russian.map((o) => o.t)),
     sound: new Map(russian.filter((o) => o.a || o.f).map((o) => [o.t.toLowerCase(), { ipa: o.a ?? '', audio: o.f ?? '' }])),
     letterCase: (word) => capitals.get(word) ?? [0, 0],
+    readings: { de: readings('de'), ru: readings('ru') },
     zipf: { de: readFrequencies(`${work}/words.de.json`), ru: readFrequencies(`${work}/words.ru.json`) },
   };
 }

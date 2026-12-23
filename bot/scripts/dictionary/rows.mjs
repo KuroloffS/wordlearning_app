@@ -81,11 +81,16 @@ export const weigh = (score, zipf) => Number((Math.sqrt(score) * 10 ** (0.5 * (z
  *  - Nouns that share a string ("Akte": die Akte, der Akt) are compared by the frequency of their dictionary forms.
  *  - A verb that looks like an adjective form ("heiligen") is judged by the forms no other word has ("heiligt").
  */
-function ownFrequencies(rows, zipf, letterCase) {
+function ownFrequencies(rows, zipf, letterCase, readings) {
   const users = new Map(); // string → rows that have it as headword or form
   for (const r of rows) for (const w of new Set([r.key, ...r.forms])) users.has(w) ? users.get(w).push(r) : users.set(w, [r]);
   const isNoun = (r) => r.cls === 'n';
   const seen = (w) => letterCase(w)[0] + letterCase(w)[1];
+  const isKnownName = ({ key }) => {
+    const nouns = (readings(key) ?? []).filter(([word]) => word.startsWith('n:'));
+    const total = nouns.reduce((n, [, times]) => n + times, 0);
+    return total >= 8 && (nouns.find(([word]) => word === `n:${key}`)?.[1] ?? 0) > total / 2;
+  };
   const base = new Map();
   for (const r of rows) {
     let z = zipf(r.key);
@@ -97,8 +102,8 @@ function ownFrequencies(rows, zipf, letterCase) {
     }
     // The list writes ss for ß, so "rußen" would be as common as "Russen".
     if (z && r.key.includes('ß')) z += Math.log10((seen(r.key) + 0.3) / (seen(r.key) + seen(r.key.replace(/ß/g, 'ss')) + 0.6));
-    // Surnames ("Wolf") and abbreviations ("FEHLER") after the ordinary word.
-    if ((r.name || /\p{Lu}.*\p{Lu}/u.test(r.lemma)) && all.some((x) => x !== r && isNoun(x) && !x.name && x.tr)) z -= 2;
+    // Surnames ("Wolf") and abbreviations ("FEHLER") after the ordinary word, but "Schweden" is a country before it is a form of Schwede.
+    if ((r.name || /\p{Lu}.*\p{Lu}/u.test(r.lemma)) && all.some((x) => x !== r && isNoun(x) && !x.name && x.tr && (x.key === r.key || !isKnownName(r)))) z -= 2;
     base.set(r, Math.max(0, z));
   }
   const out = new Map();
@@ -119,10 +124,11 @@ function ownFrequencies(rows, zipf, letterCase) {
  * German rows: { lang, key, lemma, article, cls, ipa, audio, tr, main, weight, forms }.
  * @param {Map} merged merge().de
  * @param {Map} bases  form → [{ lemma, cls }]
- * @param {{ zipf: (w: string) => number, titles: Set<string>, letterCase: (w: string) => [number, number] }} options
- *   titles: German headwords of ru.wiktionary; letterCase: how often a string occurs with and without a capital letter
+ * @param {{ zipf: (w: string) => number, titles: Set<string>, letterCase: (w: string) => [number, number], readings?: (form: string) => Array | null }} options
+ *   titles: German headwords of ru.wiktionary; letterCase: how often a string occurs with and without a capital letter;
+ *   readings: see dropRareReadings
  */
-export function germanRows(merged, bases, { zipf, titles, letterCase }) {
+export function germanRows(merged, bases, { zipf, titles, letterCase, readings = () => null }) {
   const formsOf = new Map(); // lemma → [{ form, cls }]
   for (const [form, list] of bases) {
     for (const { lemma, cls } of list) {
@@ -167,7 +173,7 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
       if (rest) forms.add(rest.toLowerCase());
       forms.delete(key);
       // "geschrieben" is listed as an adjective, but the answer people look for is "schreiben".
-      const participle = h.cls === 'o' && (bases.get(lemma) ?? []).some((b) => b.cls === 'v');
+      const participle = h.cls === 'o' && !/end$/.test(lemma) && (bases.get(lemma) ?? []).some((b) => b.cls === 'v');
       const thin = participle && !h.parts.some((p) => p.tr.length) && (h.ranked[0]?.sources ?? 0) < 4;
       const voiced = h.parts.find((p) => p.audio) ?? h.parts.find((p) => p.ipa);
       rows.push({
@@ -188,7 +194,8 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
       });
     }
   }
-  const frequency = ownFrequencies(rows, zipf, letterCase);
+  dropRareReadings(rows, readings, 'de');
+  const frequency = ownFrequencies(rows, zipf, letterCase, readings);
   for (const r of rows) {
     r.weight = weigh(r.weight, frequency.get(r));
     delete r.name;
@@ -200,9 +207,9 @@ export function germanRows(merged, bases, { zipf, titles, letterCase }) {
  * Russian rows, the same shape; article is empty and `tr` holds German headwords ("das Haus").
  * @param {Map} merged merge().ru
  * @param {Array<{ word: string, given: string[], derived: string[] }>} forms from readOpenRussian()
- * @param {{ zipf: (w: string) => number, sound: Map<string, { ipa: string, audio: string }>, headwords: Iterable<string>, bases: Map, german: Map }} options
+ * @param {{ zipf: (w: string) => number, sound: Map<string, { ipa: string, audio: string }>, headwords: Iterable<string>, bases: Map, german: Map, readings?: (form: string) => Array | null }} options
  */
-export function russianRows(merged, forms, { zipf, sound, headwords, bases, german }) {
+export function russianRows(merged, forms, { zipf, sound, headwords, bases, german, readings = () => null }) {
   const spelling = russianSpelling(headwords);
   const formsOf = new Map();
   const addForms = (word, list) => {
@@ -230,6 +237,19 @@ export function russianRows(merged, forms, { zipf, sound, headwords, bases, germ
     const s = sound.get(r.word.toLowerCase()) ?? sound.get(key);
     const ipa = s?.ipa && !/\p{Lu}/u.test(r.word) ? s.ipa.toLowerCase() : (s?.ipa ?? ''); // "Со́лнце"
     rows.push({ lang: 'ru', key, lemma: r.word, article: '', cls: '', ipa, audio: s?.audio ?? '', tr, main, weight: weigh(score, zipf(r.word)), sources: r.ranked[0]?.sources ?? 0, forms: [...own] });
+  }
+  dropRareReadings(rows, readings, 'ru');
+  // "смог" is nearly always a form of смочь: the smog is a much rarer word than the string, and смочь a more common one
+  // than its infinitive.
+  const users = new Map(); // form → how many rows have it
+  for (const r of rows) for (const f of new Set([r.key, ...r.forms])) users.set(f, (users.get(f) ?? 0) + 1);
+  const shareOf = (form, r) => (readings(form) ? (readings(form).find(([word]) => russianKey(word) === r.key)?.[1] ?? 0) : 1 / (users.get(form) ?? 1));
+  for (const r of rows) {
+    const share = shareOf(r.key, r);
+    if (share > 0 && share < 0.1) r.weight = Number((r.weight * Math.sqrt(share)).toPrecision(3));
+    if (!/(?:ть|ти|чь)(?:ся)?$/.test(r.key)) continue;
+    const best = Math.max(0, ...r.forms.filter((f) => shareOf(f, r) > 0.5).map(zipf)) - 0.5;
+    if (best > zipf(r.key)) r.weight = Number((r.weight * 10 ** (0.5 * (best - zipf(r.key)))).toPrecision(3));
   }
   // Names come after ordinary words that are as common: "марта" is a form of март before it is Martha, but
   // "Германия" is not a form of германий.
@@ -301,7 +321,7 @@ export function proposeGermanForms(rows, zipf) {
   const nouns = new Map(); // key → nouns with their forms
   for (const r of rows) if (declined(r)) nouns.set(r.key, [...(nouns.get(r.key) ?? []), r]);
   for (const r of rows) {
-    if (r.cls !== 'n' || !r.article || /[ .]/.test(r.key) || r.forms.length > 1) continue;
+    if (r.cls !== 'n' || !r.article || r.key.length < 2 || /[ .]/.test(r.key) || r.forms.length > 1) continue;
     let more = [];
     for (let i = 2; i <= r.key.length - 3 && !more.length; i++) {
       const last = nouns.get(r.key.slice(i))?.find((n) => n.article === r.article);
@@ -344,4 +364,52 @@ export function addProposedForms(rows) {
     if (more.length) r.forms = [...new Set([...r.forms, ...more])];
     delete r.more;
   }
+}
+
+/**
+ * Takes a form away from words it hardly ever belongs to in real texts: "angaben" from angeben (it is die Angabe), "смогу"
+ * from the smog (it is смочь). Dictionary forms stay, and so does everything the texts say little about.
+ * @param {(form: string) => Array<[word: string, count: number]> | null} readings
+ *   German: how often it is which word ("n:angabe"); Russian: the share of each word, which is never quite 0
+ */
+export function dropRareReadings(rows, readings, lang) {
+  const rare = lang === 'ru' ? (n, total) => n < total * 0.15 : (n, total) => (n + 0.5) / (total + 1) < 0.05;
+  const byHand = lang === 'ru' ? RUSSIAN_FORMS : GERMAN_FORMS;
+  const name = (r) => lang === 'ru' && /^\p{Lu}/u.test(r.lemma);
+  const users = new Map(); // form → rows
+  for (const r of rows) for (const w of new Set([r.key, ...r.forms])) users.has(w) ? users.get(w).push(r) : users.set(w, [r]);
+  const dropped = new Map(); // row → forms
+  for (const [form, list] of users) {
+    const all = list.length > 1 && readings(form);
+    if (!all) continue;
+    for (const r of list) {
+      if (r.key === form || byHand[r.lemma]?.split(' ').includes(form)) continue;
+      // Texts such as news have few forms of the first person ("ich frage", "die Frage").
+      if (r.cls === 'v' && (r.key === `${form}n` || r.key === `${form}en`)) continue;
+      // A capital letter tells nouns from other words, so they only compete with each other.
+      const found = r.cls === 'n' ? all.filter(([word]) => word.startsWith('n:')) : all;
+      const count = (x) => found.reduce((n, [word, times]) => n + (isReading(x, word, list) ? times : 0), 0);
+      const total = found.reduce((n, [, times]) => n + times, 0);
+      if (!rare(count(r), total)) continue;
+      const best = list.find((x) => x !== r && x.tr && count(x) > total / 2);
+      if (!best || (name(best) && best.key !== form)) continue;
+      // "früher" and "beschäftigt" are forms of früh and beschäftigen, "Kranke" is one of krank: such texts don't tell them apart.
+      if (lang === 'de' && r.cls !== 'n' && (best.forms.includes(r.key) || best.key === `${r.key}e`)) continue;
+      dropped.set(r, (dropped.get(r) ?? new Set()).add(form));
+    }
+  }
+  for (const [r, forms] of dropped) r.forms = r.forms.filter((f) => !forms.has(f));
+  return dropped;
+}
+
+/** Does a word of these texts ("n:angestellter", "o:bestimmen", "смочь") mean this row? */
+function isReading(r, word, others) {
+  const [, cls, lemma] = word.match(/^(?:([nvo]):)?(.+)$/);
+  if (!cls) return r.key === russianKey(lemma);
+  // "angestellt", "Angestellter" and "Angestellte" are the same word, and so are "erst" and "erste".
+  const same = r.key === lemma || (/e$/.test(r.key) && [`${r.key}r`, `${r.key}s`, r.key.slice(0, -1)].includes(lemma));
+  if (cls === 'n' || r.cls === 'n') return cls === r.cls && same;
+  if (r.cls === cls && (same || (cls === 'o' && `${r.key}e` === lemma))) return true;
+  // An adjective that is a participle ("bestimmt") is listed under its verb.
+  return cls === 'o' && /e?n$/.test(lemma) && r.cls === (others.some((x) => x.cls === 'o') ? 'o' : 'v');
 }

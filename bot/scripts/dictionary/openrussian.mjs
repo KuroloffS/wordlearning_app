@@ -32,6 +32,7 @@ export function readOpenRussian(dir) {
         const words = [];
         for (const w of sense.split(',')) {
           const g = w.replace(/\s+/g, ' ').replace(/[.!?:]+$/, '').trim();
+          if (/^Eigennamen?$/.test(g)) continue; // says what "Коваленко" is, not how it is called in German
           if (/^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüßéèàç' -]*$/.test(g) && g.split(' ').length <= 4) pushGerman(words, g);
         }
         if (words.length) senses.push({ n: senses.length + 1, words });

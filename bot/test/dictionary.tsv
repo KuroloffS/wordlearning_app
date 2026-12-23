@@ -19,11 +19,10 @@
 291809588	de	mann	Mann	der	n	[man]	46/De-Mann.ogg	мужчина, муж, мужик; человек	1	68.7	mann|männer|mannen|mannes|manns|manne|männern
 1963098085	de	kein	kein		o	[kaɪ̯n]	67/De-kein.ogg	никакой, ни один	1	68.2	kein|keiner|keine|keines|keins|keinem|keyn
 395626012	de	schnell	schnell		o	[ʃnɛl]	23/De-schnell.ogg	быстрый, скорый; быстро, скоро	2	60.6	schnell|schneller|schnellsten|schnelle|schnellen|schnellem|schnelles|schnellerem|schnelleren|schnellerer|schnelleres|schnellere|schnellstem|schnellster|schnellstes|schnellste
-561856437	de	haus	Haus	das	n	[haʊ̯s]	7e/De-Haus.ogg	дом	1	59.4	haus|häuser|hauses|hause|häusern
+561856437	de	haus	Haus	das	n	[haʊ̯s]	7e/De-Haus.ogg	дом	1	59.6	haus|häuser|hauses|hause|häusern
 1181094905	de	besser	besser		o	[ˈbɛsɐ]	fb/De-besser.ogg	лучше	1	59.3	besser|bessere|besseren|besserer|besseres|besserem
 116649548	de	spiel	Spiel	das	n	[ʃpiːl]	fa/De-Spiel.ogg	игра, матч; зазор	1	52.6	spiel|spiele|spiels|spieles|spielen
 77750852	de	schön	schön		o	[ʃøːn]	63/De-schön.ogg	красивый, прекрасный; прекрасно, красиво, хорошо; хороший	1	49.7	schön|schöner|schönsten|schönen|schöne|schönstes|schönste|schönster|schönes|schönem|schönere|schönerem|schöneren|schönerer|schöneres|schönstem
-1262363132	de	wohl	wohl		o	[voːl]	96/De-wohl.ogg	хорошо; пожалуй, вероятно	2	48.5	wohl|wohler|besser|wohlsten|besten|wohlem|wohlen|wohles|wohle|wohlerem|wohleren|wohlerer|wohleres|wohlere|wohlstem|wohlster|wohlstes|wohlste
 861661060	de	spielen	spielen		v	[ˈʃpiːlən]	0d/De-spielen.ogg	играть	1	45.4	spielen|spiele|spielst|spielt|spielte|gespielt|spiel|spielten|spielend|spielet|spieltet|spieltest|spielest|gespielte|gespielten|gespielter|gespieltes|gespieltem
 1105302002	de	meinen	meinen		v	[ˈmaɪ̯nən]	44/De-meinen.ogg	думать, считать; иметь в виду, подразумевать	2	44.4	meinen|meine|meinst|meint|meinte|gemeint|mein|meynen|meinend|meinest|meinet|meinten|meintest|meintet|meinenden|meinste|meinsten|meinter|gemeinte|gemeinten|gemeinter|gemeintes|gemeintem
 1132927320	de	tag	Tag	der	n	[taːk]	93/De-Tag.ogg	день; денёк	1	43.4	tag|tage|tages|tags|tagen
@@ -34,12 +33,12 @@
 64800652	de	straße	Straße	die	n	[ˈʃtʁaːsə]	5d/De-Straße.ogg	улица; дорога; стрит; пролив	2	36.8	straße|straßen|strasse
 792992723	de	wasser	Wasser	das	n	[ˈvasɐ]	75/De-Wasser.ogg	вода; минеральная вода	1	36.2	wasser|wässer|wassers|wassern|wässern
 1288412822	de	kind	Kind	das	n	[kɪnt]	2f/De-Kind.ogg	ребёнок, чадо, дитя	1	35.9	kind|kinder|kindes|kinds|kinde|kindern
-272351272	de	fahren	fahren		v	[ˈfaːʁən]	b4/De-fahren.ogg	ехать, водить, ездить; везти, возить; управлять; направляться	1	35.7	fahren|fahre|fährst|fährt|fuhr|gefahren|führe|fahr|fahrt|führen|fuhrt|führt|führst|fahrest|fahret|fuhrst|fuhren|fahrend|führest|führet|fährste|gefahrene|gefahrenen|gefahrener|gefahrenem
+272351272	de	fahren	fahren		v	[ˈfaːʁən]	b4/De-fahren.ogg	ехать, водить, ездить; везти, возить; управлять; направляться	1	35.7	fahren|fahre|fährst|fährt|fuhr|gefahren|führe|fahr|fuhrt|führst|fahrest|fahret|fuhrst|fuhren|fahrend|führest|führet|fährste|gefahrene|gefahrenen|gefahrener|gefahrenem
 1663889674	de	programm	Programm	das	n	[pʁoˈɡʁam]	d2/De-Programm.ogg	программа	1	33.9	programm|programme|programms|programmes|programmen
 1835417241	de	wissen	wissen		v	[ˈvɪsn̩]	d6/De-wissen.ogg	знать	1	33.4	wissen|weiß|weißt|wusste|gewusst|wüsste|wisse|wisset|wisst|wussten|wüssten|wusstest|wusstet|wüsstet|wissend|wüsstest|wissest|wissende|wissenden|wissender|wissendes|wissendem|wiss|gewusste|gewussten
 1458566651	de	guten morgen	guten Morgen		o	[ˈɡuːtn̩ ˈmɔʁɡŋ̍]	d4/De-Guten_Morgen.oga	доброе утро	1	33.2	guten morgen
+816097973	de	band	Band	die	n	[bɛnt]	cb/De-Band2.ogg	группа, музыкальная группа	1	31	band|bands|bander
 261728120	de	lernen	lernen		v	[ˈlɛʁnən]	78/De-lernen.ogg	учить, учиться, научиться; заниматься	1	30.8	lernen|lerne|lernst|lernt|lernte|gelernt|lernend|lernet|lernten|lern|lernest|lerntest|lerntet|lernendes|lernste
-816097973	de	band	Band	die	n	[bɛnt]	cb/De-Band2.ogg	группа, музыкальная группа	1	29.6	band|bands|bander
 1022710083	de	bank	Bank	die	n	[baŋk]	2d/De-Bank.ogg	банк; скамейка, скамья, лавка; прилавок	2	27.3	bank|bänke|bänken|banken
 1458053954	de	warten	warten		v	[ˈvaʁtn̩]	2a/De-warten.ogg	ждать, подождать; обслуживать	1	27.1	warten|warte|wartest|wartet|wartete|gewartet|wart|wartend|wartetet|warteten|wartetest|wartendes|gewartete|gewarteten
 1289756560	de	freuen	freuen		v	[ˈfʁɔɪ̯ən]	ef/De-freuen.ogg	радоваться; радовать, обрадовать	1	26.3	freuen|freue|freust|freut|freute|gefreut|freu|freuend|freuest|freuet|freutest|freuten|freutet
@@ -49,7 +48,7 @@
 465746662	de	eins	eins		o	[aɪ̯ns]	d6/De-eins.ogg	один	1	24.4	eins
 68076956	de	wie geht's	wie geht's		o			как дела	1	24	wie geht's
 1569503644	de	essen	essen		v	[ˈɛsn̩]	51/De-essen.ogg	есть, кушать	1	23.7	essen|esse|isst|aß|gegessen|äße|iss|esst|aßt|esset|essend|essest|äßest|äßen|äßet|aßen|aßest|essende|essenden|essender|ess|gegessene|gegessenen
-820641160	de	laufen	laufen		v	[ˈlaʊ̯fn̩]	58/De-laufen.ogg	бегать, бежать; идти, ходить; работать, функционировать	2	23.4	laufen|laufe|läufst|läuft|lief|gelaufen|liefe|lauf|lauft|liefen|laufend|laufet|laufest|liefet|lieft|liefest|liefst|gelaufene|gelaufenen|gelaufener|gelaufenes
+820641160	de	laufen	laufen		v	[ˈlaʊ̯fn̩]	58/De-laufen.ogg	бегать, бежать; идти, ходить; работать, функционировать	2	23.4	laufen|laufe|läufst|läuft|lief|gelaufen|liefe|lauf|lauft|liefen|laufet|laufest|liefet|lieft|liefest|liefst|gelaufene|gelaufenen|gelaufener|gelaufenes
 237360764	de	tisch	Tisch	der	n	[tɪʃ]	e9/De-Tisch.ogg	стол	1	23.3	tisch|tische|tischs|tisches|tischen
 1642852537	de	essen	Essen	das	n	[ˈɛsn̩]	2a/De-Essen.ogg	еда, пища	1	21.7	essen|essens
 2087466001	de	krankenhaus	Krankenhaus	das	n	[ˈkʁaŋkn̩ˌhaʊ̯s]	30/De-Krankenhaus.ogg	больница	1	21	krankenhaus|krankenhäuser|krankenhauses|krankenhause|krankenhäusern
@@ -70,9 +69,9 @@
 1142814833	de	halt	Halt	der	n	[halt]	dd/De-Halt.ogg	остановка; опора; стоп; опора для ноги; опора для ног	1	16.4	halt|halte|halts|haltes|halten
 1846647729	de	arm	Arm	der	n	[aʁm]	51/LL-Q188_(deu)-Sebastian_Wallroth-Arm.wav	рука; рукав	1	16	arm|arme|arms|armes|armen
 1247680360	de	müde	müde		o	[ˈmyːdə]	9d/De-müde.ogg	усталый, утомлённый, уставший	1	16	müde|müder|müdesten|müdem|müden|müdes|müderem|müderen|müderer|müderes|müdere|müdestem|müdester|müdestes|müdeste
+1282951120	de	band	Band	der	n	[bant]	1a/De-Band.oga	том	1	15.5	band|bände|bandes|bands|bande|bänden
 722619394	de	blog	Blog	der/das	n	[blɔk]	19/De-Blog.ogg	блог	1	15.4	blog|blogs
-1282951120	de	band	Band	der	n	[bant]	1a/De-Band.oga	том	1	14.8	band|bände|bandes|bands|bande|bänden
-873011279	de	band	Band	das	n	[bant]	1a/De-Band.oga	лента; связь, узы	2	14.6	band|bänder|bande|bandes|bands|bändern|banden
+873011279	de	band	Band	das	n	[bant]	1a/De-Band.oga	лента; связь, узы	2	15.3	band|bänder|bande|bandes|bands|bändern|banden
 771989189	de	maus	Maus	die	n	[maʊ̯s]	eb/De-Maus.ogg	мышь, мышка	1	13.8	maus|mäuse|mäusen
 1845735219	de	fahrrad	Fahrrad	das	n	[ˈfaːɐ̯ˌʁaːt]	b0/De-Fahrrad.ogg	велосипед, велик	1	13.2	fahrrad|fahrräder|fahrrades|fahrrads|fahrrade|fahrrädern
 1621161373	de	der reihe nach	der Reihe nach		o			один за другим, по очереди, по одному; последовательно; поочерёдный	1	12.7	der reihe nach|reihe nach
@@ -83,10 +82,10 @@
 52576936	de	sich freuen	sich freuen		v			радоваться	1	11	sich freuen
 1805602315	de	austausch	Austausch	der	n	[ˈaʊ̯sˌtaʊ̯ʃ]	cd/De-Austausch.ogg	обмен	1	10.3	austausch|austausche|austäusche|austausches|austauschs|austauschen|austäuschen
 165176959	de	fernseher	Fernseher	der	n	[ˈfɛʁnˌzeːɐ]	75/De-Fernseher.ogg	телевизор; телезритель	1	10.3	fernseher|fernsehers|fernsehern
+1057369558	de	bogen	Bogen	der	n	[ˈboːɡn̩]	06/De-Bogen.ogg	дуга, арка; лук; смычок; лист	2	10.2	bogen|bögen|bogens
 1595894876	de	weißen	weißen		v	[ˈvaɪ̯sn̩]	6f/De-weißen.ogg	белить, побелить	1	10	weißen|weiße|weißt|weißte|geweißt|weiß|weissen|weißend|weißest|weißet|weißtest|weißten|weißtet|geweißten
-2036083521	de	aufstehen	aufstehen		v	[ˈaʊ̯fˌʃteːən]	0b/De-aufstehen.ogg	вставать, встать	1	9.84	aufstehen|stehe auf|stehst auf|steht auf|stand auf|aufgestanden|stände auf|stünde auf|steh auf|aufzustehen|aufstehend|aufstündet|stündet auf|aufstünden|stünden auf|aufstündest|stündest auf|aufstünde|aufständet|ständet auf|aufständen|ständen auf|aufständest|ständest auf|aufstände|aufstandet|standet auf|aufstanden|standen auf|aufstandst|aufstandest|standst auf|standest auf|aufstand|aufstehet|stehet auf|stehen auf|aufsteht|aufstehest|aufstehst|stehest auf|aufstehe|aufstehende|aufstehenden|aufsteh
+2036083521	de	aufstehen	aufstehen		v	[ˈaʊ̯fˌʃteːən]	0b/De-aufstehen.ogg	вставать, встать	1	9.84	aufstehen|stehe auf|stehst auf|steht auf|stand auf|aufgestanden|stände auf|stünde auf|steh auf|aufzustehen|aufstehend|aufstündet|stündet auf|aufstünden|stünden auf|aufstündest|stündest auf|aufstünde|aufständet|ständet auf|aufständen|ständen auf|aufständest|ständest auf|aufstände|aufstandet|standet auf|aufstanden|standen auf|aufstandst|aufstandest|standst auf|standest auf|aufstehet|stehet auf|stehen auf|aufsteht|aufstehest|aufstehst|stehest auf|aufstehe|aufstehende|aufstehenden|aufsteh
 490808210	de	hut	Hut	der	n	[huːt]	e9/De-Hut.ogg	шляпа; шляпка	1	9.26	hut|hüte|hutes|huts|hute|hüten
-1057369558	de	bogen	Bogen	der	n	[ˈboːɡn̩]	06/De-Bogen.ogg	дуга, арка; лук; смычок; лист	2	9.15	bogen|bögen|bogens
 566965487	de	apfel	Apfel	der	n	[ˈap͡fl̩]	57/De-Apfel.ogg	яблоко	1	9.01	apfel|äpfel|apfels|äpfeln
 1585628888	de	seminar	Seminar	das	n	[zemiˈnaːɐ̯]	27/LL-Q188_(deu)-Sebastian_Wallroth-Seminar.wav	семинар; семинария	1	8.47	seminar|seminare|seminarien|seminars|seminares|seminaren
 2045513129	de	waschen	waschen		v	[ˈvaʃn̩]	07/De-waschen.ogg	мыть, стирать; мыться, умыться, умываться; отмывать	2	8.09	waschen|wasche|wäschst|wäscht|wusch|gewaschen|wüsche|wasch|wascht|wuschen|waschend|wüscht|wüschet|wuscht|wüschen|wüschst|wüschest|wuschst|waschet|waschest|waschenden
@@ -97,16 +96,14 @@
 1777477571	de	zwiebel	Zwiebel	die	n	[ˈt͡sviːbl̩]	74/De-Zwiebel.ogg	лук; луковица	1	5.96	zwiebel|zwiebeln|zwiebels
 1637637853	de	gut	Gut	das	n	[ɡuːt]	60/De-Gut.ogg	имущество, имение; усадьба, поместье; благо, товар	1	5.49	gut|güter|guts|gutes|gute|gütern
 1253122911	de	hallo	Hallo	das	n	[haˈloː]	6c/De-Hallo.ogg	галдёж, шум, крик; алло; здравствуй; здравствуйте; привет; здорово	2	5.04	hallo|hallos|hallon
-297496725	de	binden	binden		v	[ˈbɪndn̩]	99/De-binden.ogg	связывать, связать, завязывать; переплетать; повязывать, перевязывать, обвязывать; связывать себя, быть обязанным; повязать; подвязать	2	4.88	binden|binde|bindest|bindet|band|gebunden|bände|bind|bindend|banden|bänden|bändet|bandet|bändest|bandest|bandst|bindende|bindenden|bindender|bindendes|gebundene|gebundenen|gebundener|gebundenes|gebundenem
 1740367062	de	trinken	Trinken	das	n	[ˈtʁɪŋkn̩]	91/De-Trinken.ogg	питьё	1	4.81	trinken|trinkens
 919335301	de	arm	arm		o	[aʁm]	cc/De-arm.ogg	бедный; бедно	1	4.62	arm|ärmer|ärmsten|arme|armer|armen|ärmste|ärmstes|ärmster|ärmstem|ärmere|ärmeres|ärmerer|ärmeren|ärmerem|armes|armem
-995378717	de	biegen	biegen		v	[ˈbiːɡn̩]	78/De-biegen.ogg	гнуть, сгибать; гнуться, сгибаться, изгибаться; выгнуться	2	4.5	biegen|biege|biegst|biegt|bog|gebogen|böge|biegest|bieget|bieg|bogt|bögen|bogen|biegend|bogst|bögt|bögst|bögest|böget|gebogene|gebogenen|gebogener|gebogenes|gebogenem
 1655250321	de	ratschlag	Ratschlag	der	n	[ˈʁaːtˌʃlaːk]	c5/De-Ratschlag.ogg	совет	1	4.12	ratschlag|ratschläge|ratschlages|ratschlags|ratschlage|ratschlägen
 1417015638	de	weiß	Weiß	das	n	[vaɪ̯s]	01/De-Weiß.ogg	белый цвет; белое; белая краска, белила; белые; белый; белок	2	3.59	weiß|weißes|weiße|weiss|weiß’|weißens
 280783589	de	lernen	Lernen	das	n	[ˈlɛʁnən]	25/De-Lernen.ogg	учёба, учение	1	3.32	lernen|lernens
 1862605345	de	buchen	buchen		v	[ˈbuːxn̩]	ed/De-buchen.ogg	бронировать, заказывать; записывать в книгу; записывать	1	3.27	buchen|buche|buchst|bucht|buchte|gebucht|buch|buchet|buchend|buchtet|buchten|buchtest|buchest|buchende|buchenden|buchter|gebuchte|gebuchten|gebuchter|gebuchtes
 314710306	de	angestellte	Angestellte	der	n	[ˈanɡəˌʃtɛltɐ]	7a/De-Angestellter.ogg	служащий; гражданский служащий, вольнонаёмный; служитель	1	2.92	angestellte|angestellten|angestelltem|angestellter
-1142302739	de	bessern	bessern		v	[ˈbɛsɐn]	46/De-bessern.ogg	улучшаться, улучшиться; улучшать, делать лучше; исправиться; исправляться	2	2.9	bessern|bessere|besserst|bessert|besserte|gebessert|besser|bessernd|bessre|besserest|bessrest|besseret|bessret|bessertest|besserten|bessertet|bessernden
+1142302739	de	bessern	bessern		v	[ˈbɛsɐn]	46/De-bessern.ogg	улучшаться, улучшиться; улучшать, делать лучше; исправиться; исправляться	2	2.9	bessern|besserst|bessert|besserte|gebessert|besser|bessernd|bessre|besserest|bessrest|besseret|bessret|bessertest|besserten|bessertet|bessernden
 960594588	de	laufen	Laufen	das	n	[ˈlaʊ̯fn̩]	86/LL-Q188_(deu)-Michael_Schoenitzer_(MichaelSchoenitzer)-Laufen.wav	бег; ходьба, хождение; Лауфен	2	2.86	laufen|laufens
 210468635	de	angestellte	Angestellte	die	n	[ˈanɡəˌʃtɛltə]	bc/De-Angestellte.ogg	служащая, служащий, работница	1	2.74	angestellte|angestellter|angestellten
 1863240754	de	mit freundlichen grüßen	mit freundlichen Grüßen		o			с уважением	1	2.65	mit freundlichen grüßen
@@ -116,26 +113,23 @@
 724242525	de	bildband	Bildband	der	n	[ˈbɪltˌbant]	67/De-Bildband.ogg	фотоальбом, альбом	1	2.04	bildband|bildbände|bildbandes|bildbands|bildbande|bildbänden
 1624864615	de	strass	Strass	der	n	[ʃtʁas]	25/De-Strass.ogg	страз	1	1.55	strass|strasse|strasses|strassen|straß
 1520053353	de	grünen	grünen		v	[ˈɡʁyːnən]	0e/De-grünen.ogg	зеленеть; распускаться; позеленеть; процветать	2	1.43	grünen|grüne|grünst|grünt|grünte|gegrünt|grün|grünten|grünend|grünet|grünest|grüntest|grüntet|grünende|grünenden
-2030600451	de	sprechen	Sprechen	das	n	[ˈʃpʁɛçn̩]	aa/De-Sprechen.ogg	разговор, говорение, высказывание; речь	1	1.32	sprechen|sprechens
-1478715929	de	wart	Wart	der	n	[vaʁt]	97/De-Wart.ogg	хранитель, страж	1	1.3	wart|warte|warts|warten
+2030600451	de	sprechen	Sprechen	das	n	[ˈʃpʁɛçn̩]	aa/De-Sprechen.ogg	разговор, говорение, высказывание; речь	1	1.34	sprechen|sprechens
 631459056	de	ich	Ich	das	n	[ɪç]	ae/De-Ich.ogg	я	1	1.14	ich|ichs|iche
+1724200947	de	warten	Warten	das	n	[ˈvaʁtn̩]	41/De-Warten.ogg	ожидание	1	1.12	warten|wartens
 1767244420	de	schnellen	schnellen		v	[ˈʃnɛlən]	4f/De-schnellen.ogg	бросать, метать, швырять; обманывать, подводить; красть, воровать; подскакивать; пружинить; щёлкать	2	0.802	schnellen|schnelle|schnellst|schnellt|schnellte|geschnellt|schnell|schnellend|schnellest|schnellet|schnelltest|schnellten|schnelltet|schnellenden
 1495384646	de	sonnen	sonnen		v	[ˈzɔnən]	1c/De-sonnen.ogg	загорать, греться на солнце; купаться в лучах чего-либо, наслаждаться; выставлять на солнце, держать на солнце; жариться; зажариваться; зажариться	2	0.784	sonnen|sonne|sonnst|sonnt|sonnte|gesonnt|sonn|sonnend|sonnest|sonnet|sonntest|sonnten|sonntet
 664544014	de	aufwarten	aufwarten		v	[ˈaʊ̯fˌvaʁtn̩]	55/De-aufwarten.ogg	прислуживать, служить; угощать, преподносить	2	0.76	aufwarten|warte auf|wartest auf|wartet auf|wartete auf|aufgewartet|aufwartend|aufzuwarten|wart auf|aufwarte|aufwartest|aufwartet|warten auf|aufwartete|wartetest auf|aufwartetest|warteten auf|aufwarteten|wartetet auf|aufwartetet|aufzuwartende|aufzuwartendes|aufzuwartender|aufzuwartenden|aufzuwartendem|aufwartende|aufwartenden
 833485997	de	drei	Drei	die	n	[dʁaɪ̯]	07/De-Drei.ogg	тройка; школьная отметка	1	0.741	drei|dreien|dreie|drein
-1724200947	de	warten	Warten	das	n	[ˈvaʁtn̩]	41/De-Warten.ogg	ожидание	1	0.719	warten|wartens
 100272837	de	gehen	Gehen	das	n	[ˈɡeːən]	17/De-Gehen.ogg	ходьба, хождение; спортивная ходьба	1	0.653	gehen|gehens
 1361920955	de	warte	Warte	die	n	[ˈvaʁtə]	df/De-Warte.ogg	вежа, стрельница; наблюдательная вышка, башня; метеорологическая станция; вышка; обсерватория	2	0.55	warte|warten
 1850706867	de	zwei	Zwei	die	n	[t͡svaɪ̯]	51/De-Zwei.ogg	двойка	1	0.526	zwei|zweien|zweie|zwein
 1269950998	de	spielen	Spielen	das	n	[ˈʃpiːlən]	b7/De-Spielen.ogg	игра	1	0.515	spielen|spielens
 506582571	de	hausen	hausen		v	[ˈhaʊ̯zn̩]	21/De-hausen.ogg	ютиться	1	0.49	hausen|hause|haust|hauste|gehaust|hauset|haustet|hausten|haustest|hausest|haus|hausend|hausende|hausenden
 748083239	de	sein	Sein	das	n	[zaɪ̯n]	83/De-Sein.ogg	бытие, существование	1	0.42	sein|seins|seinn
-1976991154	de	esse	Esse	die	n	[ˈɛsə]	d0/De-Esse.ogg	горн; дымовая труба, труба; бытие, существование; горнило; цилиндр	2	0.343	esse|essen|esses
 214811498	de	schönen	schönen		v	[ˈʃøːnən]	8d/De-schönen.ogg	осветлять, сдабривать; улучшать окраску; улучшать, подцвечивать; прикрасить; улучшать вкус и запах; осветлят	2	0.29	schönen|schöne|schönst|schönt|schönte|geschönt|schön|schönend|schönten|schöntet|schöntest|schönet|schönest|geschönte|geschönten|geschönter|geschöntes
 942008201	de	mausen	mausen		v	[ˈmaʊ̯zn̩]	0b/De-mausen.ogg	ловить мышей; стащить, стянуть; хапать; неслышно пробираться, красться; стаскивать	1	0.286	mausen|mause|maust|mauste|gemaust|maus|mausten|mausend|mauset|mausest|maustest|maustet
 2000161975	de	tagen	tagen		v	[ˈtaːɡn̩]	24/De-tagen.ogg	заседать; светать, рассветать; засесть	2	0.218	tagen|tage|tagst|tagt|tagte|getagt|tag|tagest|taget|tagend|tagtest|tagten|tagtet|tagende|tagenden|tagendes
 1443056330	de	mann	Mann		n	[man]	46/De-Mann.ogg	Манн	1	0.201	mann
-966767109	de	heuen	heuen		v	[ˈhɔɪ̯ən]	df/De-heuen.ogg	косить сено; сенокос	1	0.16	heuen|heue|heust|heut|heute|heu|geheut|heuend|heuest|heuet|heutest|heuten|heutet|heuter
 882502678	de	essen	Essen		n	[ˈɛsn̩]	2a/De-Essen.ogg	Эссен; Эсень	1	0.143	essen
 2075746904	de	fahren	Fahren	das	n	[ˈfaːʁən]	96/De-Fahren.ogg	езда, вождение; возка	2	0.0686	fahren|fahrens
 280414764	de	vogel	Vogel		n	[ˈfoːɡl̩]	7c/De-Vogel.ogg	Фогель	1	0.0494	vogel
@@ -159,7 +153,6 @@
 2120839861	de	schlüsseln	schlüsseln		v	[ˈʃlʏsl̩n]	e3/De-schlüsseln.ogg		0	0	schlüsseln|schlüssele|schlüsselst|schlüsselt|schlüsselte|schlüssel|geschlüsselt|schlüsselnd|schlüsselten|schlüsseltest|schlüsseltet|schlüssle|schlüsslest|schlüsslet
 713493513	de	schnell	Schnell		n	[ʃnɛl]			0	0	schnell|schnells
 174889854	de	schön	Schön		n	[ʃøːn]			0	0	schön|schöns
-2108915687	de	spreche	Spreche	die	n	[ˈʃpʁɛçə]	6f/De-Spreche.ogg		0	0	spreche|sprechen
 1931051538	de	tischen	tischen		v	[ˈtɪʃn̩]	73/De-tischen.ogg		0	0	tischen|tische|tischst|tischt|tischte|tisch|getischt|tischend|tischest|tischet|tischten|tischtest|tischtet
 1486507637	de	weiß	Weiß		n	[vaɪ̯s]	01/De-Weiß.ogg		0	0	weiß|weiss|weiß’|weißens
 1838738170	de	wie geht's	wie geht’s		o	[ˌviː ˈɡeːt͡s]	f1/De-wie_geht’s.ogg		0	0	wie geht's
@@ -188,7 +181,7 @@
 -1936193411	ru	доброе утро	доброе утро			[до́брое у́тро]	0d/LL-Q7737_(rus)-DoctorandusManhattan-доброе_утро.wav	guten Morgen	1	19	доброе утро
 -999758352	ru	собака	собака			[соба́ка]	76/Ru-собака.ogg	der Hund; der Klammeraffe, das At-Zeichen	1	17.1	собака|собаки|собаке|собаку|собакой|собакою|собак|собакам|собаками|собаках
 -94692835	ru	улица	улица			[у́лица]	80/Ru-улица.ogg	die Straße; das Freie	1	15.9	улица|улицы|улице|улицу|улицей|улицею|улиц|улицам|улицами|улицах
--1040117814	ru	быстрый	быстрый			[бы́стрый]	1f/Ru-быстрый.ogg	schnell, rasch	1	15.1	быстрый|быстрее|быстрейший|быстр|быстра|быстро|быстры|быстрого|быстрому|быстрым|быстром|быстрая|быстрой|быструю|быстрое|быстрые|быстрых|быстрыми|быстрей|побыстрей|быстрейшим|быстрейшего|быстрейшее|быстрейших|быстрейшей|быстрейшему|быстрейшая|быстрейшие|быстрейшем|быстрою|быстрейшую|быстрейшими
+-1040117814	ru	быстрый	быстрый			[бы́стрый]	1f/Ru-быстрый.ogg	schnell, rasch	1	15.1	быстрый|быстрее|быстрейший|быстр|быстра|быстры|быстрого|быстрому|быстрым|быстром|быстрая|быстрой|быструю|быстрое|быстрые|быстрых|быстрыми|быстрей|побыстрей|быстрейшим|быстрейшего|быстрейшее|быстрейших|быстрейшей|быстрейшему|быстрейшая|быстрейшие|быстрейшем|быстрою|быстрейшую|быстрейшими
 -347337827	ru	красивый	красивый			[краси́вый]	2d/Ru-красивый.ogg	schön, hübsch	1	14.5	красивый|красивейший|красив|красива|красиво|красивы|красивого|красивому|красивым|красивом|красивая|красивой|красивую|красивое|красивые|красивых|красивыми|красивее|красивей|покрасивее|покрасивей
 -81934447	ru	молоко	молоко			[молоко́]	63/Ru-молоко.ogg	die Milch	1	14.3	молоко|молока|молоку|молоком|молоке
 -1969441470	ru	учить	учить			[учи́ть]	db/Ru-учить.ogg	lernen; unterrichten, lehren	2	13.8	учить|учи|учите|учил|учила|учило|учили|учу|учишь|учит|учим|учат|учащих|ученные|учивший|ученных|ученный|учащая|учащий|учившего|учащим|учащие|учившие|учившим
@@ -200,6 +193,5 @@
 -224002619	ru	вставать	вставать			[встава́ть]	7e/Ru-вставать.ogg	aufstehen	1	7.72	вставать|вставай|вставайте|вставал|вставала|вставало|вставали|встаю|встаешь|встает|встаем|встаете|встают|вставая|встающие|встающий|встающей|встающих|встающего|встающая|встающим|встающее|встававших
 -392115695	ru	держаться	держаться			[держа́ться]	ae/Ru-держаться.ogg	sich festhalten, sich halten; sich benehmen	2	6.11	держаться|держись|держитесь|держался|держалась|держалось|держались|держусь|держишься|держится|держимся|держатся|держась|державшийся|держащихся|держащиеся|державшаяся|державшихся|держащийся|державшиеся|державшегося|держащегося|держащейся|держащаяся|державшейся|держащуюся|держащимися|державшимся|державшееся|держащимся
 -166949775	ru	мыться	мыться			[мы́ться]	53/Ru-мыться.ogg	sich waschen, baden	1	2.97	мыться|мойся|мойтесь|мылся|мылась|мылось|мылись|моюсь|моешься|моется|моемся|моетесь|моются|моющиеся|моясь
--1678988197	ru	тереть	тереть			[тере́ть]	f1/Ru-тереть_2.ogg	reiben, scheuern	1	2.37	тереть|три|трите|тер|терла|терло|терли|тру|трешь|трет|трем|трете|трут|терен
 -167054764	ru	предвкушение	предвкушение			[предвкуше́ние]		die Vorfreude, die Erwartung	1	1.03	предвкушение|предвкушения|предвкушению|предвкушением|предвкушении|предвкушений|предвкушениям|предвкушениями|предвкушениях
 -844282004	ru	лука	лука			[лука́]	db/LL-Q7737_(rus)-Rominf-лука.wav	die Krümmung, der Bogen	1	0.0458	лука|луки|луке|луку|лукой|лукою|лук|лукам|луками|луках

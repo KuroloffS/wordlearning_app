@@ -46,12 +46,20 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
   const removed = new Set();
   const byKey = new Map();
   for (const r of rows) byKey.has(r.key) ? byKey.get(r.key).push(r) : byKey.set(r.key, [r]);
+  let inflected; // form → rows with another dictionary form
+  const usersOf = (form) => {
+    if (!inflected) {
+      inflected = new Map();
+      for (const r of rows) for (const f of r.forms) if (f !== r.key) inflected.has(f) ? inflected.get(f).push(r) : inflected.set(f, [r]);
+    }
+    return inflected.get(form) ?? [];
+  };
   const list = parseReviewed(text);
   const heads = new Set(list.map((e) => e.head));
   for (const e of list) {
-    // "das Haus", but not "das heißt", "die ganze Zeit" or "das Eis brechen".
+    // "das Haus" and "das x", but not "das heißt", "die ganze Zeit" or "das Eis brechen".
     const phrase = lang === 'ru' || (byKey.get(keyOf(e.head, lang)) ?? []).some((r) => r.lemma === e.head);
-    const [, article = '', lemma] = phrase ? [null, '', e.head] : e.head.match(/^(?:(der|die|das) (?=\p{Lu}))?(.+)$/u);
+    const [, article = '', lemma] = phrase ? [null, '', e.head] : e.head.match(/^(?:(der|die|das) (?=\p{Lu}|\p{L}$))?(.+)$/u);
     const key = keyOf(lemma, lang);
     let found = (index.get(id(article, lemma)) ?? []).filter((r) => !e.cls || (e.cls === 'v') === (r.cls === 'v'));
     // An entry whose usual article differs from the first one listed ("der Meter" for "das/der Meter") or that has none.
@@ -74,8 +82,10 @@ export function applyReviewed(rows, text, lang, zipf, letterCase = () => [0, 0])
     if (article) row.cls = 'n';
     if (!row.weight) row.weight = weigh(1.5, frequency(lemma, row.cls === 'n')); // the dictionaries had no translation
     if (e.first) {
-      // A noun and a verb need a wide gap: the capital letter of the typed word counts, too (rankRows in src/words.js).
-      const top = Math.max(...byKey.get(key).map((r) => (r === row ? 0 : r.weight * (lang === 'de' && (r.cls === 'n') === (row.cls === 'n') ? 2 : 8))));
+      // A noun and a verb need a wide gap: the capital letter of the typed word counts, too, and an inflected form counts
+      // less (rankRows in src/words.js).
+      const gap = (r) => (lang === 'de' && (r.cls === 'n') === (row.cls === 'n') ? 2 : 8);
+      const top = Math.max(0, ...byKey.get(key).map((r) => (r === row ? 0 : r.weight * gap(r))), ...usersOf(key).map((r) => r.weight * 0.15 * gap(r)));
       row.weight = Math.max(row.weight, Number(top.toPrecision(3)));
     } else if (e.last) row.weight = Number((row.weight * 0.01).toPrecision(3));
   }

@@ -206,6 +206,12 @@ export function tidyGerman(text) {
   return w;
 }
 
+/** "die Version" is "версия", although one page writes "Версия": only the small spelling has a page of its own (`titles`). */
+export function smallLetter(word, titles) {
+  const small = word[0].toLowerCase() + word.slice(1);
+  return !titles.has(word) && titles.has(small) ? small : word;
+}
+
 const ENGLISH_CLASS = { Noun: 'n', 'Proper noun': 'n', Verb: 'v', Adjective: 'o', Adverb: 'o', Pronoun: 'o', Preposition: 'o', Conjunction: 'o', Interjection: 'o', Numeral: 'o', Determiner: 'o', Particle: 'o', Article: 'o' };
 const senseFactor = (rank) => 1 / (1 + 0.45 * (rank - 1));
 const placeFactor = (place) => 1 / (1 + 0.3 * (place - 1));
@@ -313,7 +319,8 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     return known(other) ? other : w;
   };
 
-  // German headwords; homographs of the same class and article are joined ("die Bank" and "die Bank").
+  // German headwords; homographs of the same class and article are joined ("die Bank" and "die Bank"), but not
+  // "der Gläubiger" (the creditor) and "der Gläubige", which share the page "Gläubiger".
   const heads = new Map();
   const headsOf = (lemma) => {
     let list = heads.get(lemma);
@@ -321,7 +328,7 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     list = [];
     (s.german.get(lemma) ?? []).forEach((e, index) => {
       const cls = wordClass(e.pos);
-      let h = list.find((x) => x.cls === cls && x.article === e.article);
+      let h = list.find((x) => x.cls === cls && x.article === e.article && x.adj === !!e.adj);
       if (!h) list.push((h = { cls, article: e.article, pos: e.pos, name: !!e.name, adj: !!e.adj, parts: [], ballot: new Ballot() }));
       h.parts.push({ ...e, index });
     });
@@ -516,6 +523,8 @@ export function merge(s, { oneWayDe = 0.45, commonDe = 0.1, oneWayRu = 0.9, comm
     for (const h of list) {
       h.ranked = h.ballot.ranked((v) => (1 + commonDe * (s.zipf.ru(v.word) - 4)) * classFit(h.cls, h.pos, v.word));
       if (!h.parts.length && h.cls === 'n' && h.ranked.length) h.article = articleOf(lemma, h.ranked[0].word) ?? '';
+      // Not for names: "Frank" and "die Mosel" are "Франк" and "Мозель", "der Frank" is "франк".
+      if (!h.parts.some((p) => p.name) && (h.article || !/^\p{Lu}/u.test(lemma))) for (const v of h.ranked) v.word = smallLetter(v.word, s.russianTitles);
     }
   }
   const back = new Map();

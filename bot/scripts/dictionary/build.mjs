@@ -17,8 +17,8 @@ export function buildRows(s, lang) {
   const zipf = s.zipf[lang];
   let rows =
     lang === 'de'
-      ? germanRows(merged.de, s.bases, { zipf, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase })
-      : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de });
+      ? germanRows(merged.de, s.bases, { zipf, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase, readings: s.readings.de })
+      : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru });
   rows = applyReviewed(rows, readReviewed(lang), lang, zipf, lang === 'de' ? s.letterCase : undefined);
   if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, zipf);
   else {
