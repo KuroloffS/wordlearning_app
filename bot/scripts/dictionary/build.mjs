@@ -7,23 +7,30 @@ import { fileURLToPath } from 'node:url';
 import { cardTranslation, dictionaryKeys, rankRows } from '../../src/words.js';
 import { exportRows } from './export.mjs';
 import { merge } from './merge.mjs';
-import { applyArticles, applyReviewed, readArticles, readReviewed } from './review.mjs';
-import { addProposedForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
+import { applyArticles, applyReviewed, carryArticles, readArticles, readReviewed } from './review.mjs';
+import { addProposedForms, dropHidingForms, germanRows, mergeAbbreviations, proposeGermanForms, proposeRussianForms, russianRows } from './rows.mjs';
 import { loadSources } from './sources.mjs';
 
 /** All rows of one language, 'de' (German words with Russian translations) or 'ru'. */
 export function buildRows(s, lang) {
   const merged = merge(s);
-  const zipf = s.zipf[lang];
-  let rows =
-    lang === 'de'
-      ? germanRows(merged.de, s.bases, { zipf, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase, readings: s.readings.de })
-      : russianRows(merged.ru, s.openRussianForms, { zipf, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru });
-  rows = applyReviewed(rows, readReviewed(lang), lang, zipf, lang === 'de' ? s.letterCase : undefined);
-  if (lang === 'ru') proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, zipf);
-  else {
-    applyArticles(rows, readArticles());
-    proposeGermanForms(rows, zipf);
+  const german = applyReviewed(
+    germanRows(merged.de, s.bases, { zipf: s.zipf.de, titles: new Set(s.germanAtRussian.keys()), letterCase: s.letterCase, readings: s.readings.de }),
+    readReviewed('de'),
+    'de',
+    s.zipf.de,
+    s.letterCase,
+  );
+  applyArticles(german, readArticles());
+  let rows = german;
+  if (lang === 'ru') {
+    rows = russianRows(merged.ru, s.openRussianForms, { zipf: s.zipf.ru, sound: s.sound, headwords: s.russianHeadwords, bases: s.bases, german: merged.de, readings: s.readings.ru });
+    rows = applyReviewed(rows, readReviewed('ru'), 'ru', s.zipf.ru);
+    carryArticles(rows, german);
+    proposeRussianForms(rows, s.openRussianForms, s.moreRussianForms, s.zipf.ru);
+  } else {
+    dropHidingForms(rows, s.readings.de);
+    proposeGermanForms(rows, s.zipf.de);
   }
   rows = mergeAbbreviations(rows);
   addProposedForms(rows);

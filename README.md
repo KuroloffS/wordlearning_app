@@ -67,6 +67,6 @@ The `bot/` folder has the Telegram version, a **German ↔ Russian** trainer tha
 - an Edge Function with a webhook;
 - a scheduled job that sends one reminder a day, at the time each user chooses;
 - a Russian or German interface, and you learn either German or Russian;
-- for every new word, the translation, the article (der/die/das), the IPA and a native recording, all looked up automatically. The sources are the German and Russian Wiktionary and Wikimedia Commons. Plurals and other inflected forms are saved in their dictionary form.
+- for every new word, in any form, the translation, the article (der/die/das), the transcription and a native recording, from the bot's own dictionary of 217,000 entries. It is built from Wiktionary, OpenRussian and thousands of hand-checked lines. Misspelt words get suggestions, words with several meanings a choice.
 
 See [bot/README.md](bot/README.md).

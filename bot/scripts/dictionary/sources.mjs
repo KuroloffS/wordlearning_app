@@ -1,7 +1,8 @@
 // Loads everything the dictionary is made of.
 import { readFileSync } from 'node:fs';
 import { readFrequencies } from './frequencies.mjs';
-import { russianKey } from './merge.mjs';
+import { ARTICLES } from './known-forms.mjs';
+import { russianKey, wordClass } from './merge.mjs';
 import { readOpenRussian } from './openrussian.mjs';
 
 /**
@@ -13,6 +14,7 @@ export function loadSources(work, openRussianDir) {
   const german = new Map(); // title → entries
   const bases = new Map(); // inflected form or old spelling → dictionary forms
   for (const o of lines('german')) {
+    if (ARTICLES.has(o.t)) for (const e of o.entries) if (wordClass(e.pos) === 'n') e.article = ARTICLES.get(o.t);
     if (o.entries.length) german.set(o.t, o.entries);
     if (o.bases.length) bases.set(o.t, o.bases);
   }

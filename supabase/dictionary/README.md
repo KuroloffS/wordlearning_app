@@ -11,7 +11,10 @@ corrections to `reviewed.de.txt` or `reviewed.ru.txt` there. [`load.sql`](load.s
 ## Licence
 
 The data is derived from the German, Russian and English [Wiktionary](https://www.wiktionary.org) and from
-[OpenRussian](https://github.com/Badestrand/russian-dictionary), and ranked with
-[wordfreq](https://github.com/rspeer/wordfreq). Like its sources, it is licensed under
+[OpenRussian](https://github.com/Badestrand/russian-dictionary). [wordfreq](https://github.com/rspeer/wordfreq),
+[OpenCorpora](http://opencorpora.org) (CC BY-SA 3.0) and the annotations of the treebanks
+[UD German-HDT](https://github.com/UniversalDependencies/UD_German-HDT) and
+[UD German-GSD](https://github.com/UniversalDependencies/UD_German-GSD) decided the order of the entries and which word a
+form belongs to. Like its sources, the data is licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The names in the `audio` column are files on
 [Wikimedia Commons](https://commons.wikimedia.org), each with its own free licence.

@@ -121,7 +121,8 @@ function ownFrequencies(rows, zipf, letterCase, readings) {
 }
 
 /**
- * German rows: { lang, key, lemma, article, cls, ipa, audio, tr, main, weight, forms }.
+ * German rows: { lang, key, lemma, article, cls, ipa, audio, tr, main, weight, forms }, and `weak`: the forms a noun has in
+ * the genitive and dative only.
  * @param {Map} merged merge().de
  * @param {Map} bases  form → [{ lemma, cls }]
  * @param {{ zipf: (w: string) => number, titles: Set<string>, letterCase: (w: string) => [number, number], readings?: (form: string) => Array | null }} options
@@ -165,17 +166,21 @@ export function germanRows(merged, bases, { zipf, titles, letterCase, readings =
         pages++;
       }
       // Rare words have no pages for their forms, common ones not for all of them ("bestehenden").
-      const more = own && !/[ .]/.test(lemma) ? germanForms(lemma, h.pos, table).map((f) => f.toLowerCase()) : [];
+      let more = own && !/[ .]/.test(lemma) ? germanForms(lemma, h.pos, table).map((f) => f.toLowerCase()) : [];
       if (!pages) for (const f of more) forms.add(f);
+      const loose = !own && h.adj && Boolean(h.article); // "der Angemeldete": "angemeldete" is a form of anmelden, too
+      if (loose) more = [...{ der: 'rnm', die: 'nr', das: 'snm' }[h.article]].map((end) => key + end);
       if (GERMAN_FORMS[lemma]) for (const f of GERMAN_FORMS[lemma].split(' ')) forms.add(f);
       if (name !== lemma) forms.add(lemma.toLowerCase()); // "ein Jugendlicher"
       const rest = lemma.match(/^(?:der|die|das) (\p{Lu}.* .*)$/u)?.[1]; // "(die) Nase voll haben"
       if (rest) forms.add(rest.toLowerCase());
-      forms.delete(key);
+      const not = new Set([key, ...(NOT_FORMS[lemma] ?? '').split(' ')]);
+      for (const f of not) forms.delete(f);
       // "geschrieben" is listed as an adjective, but the answer people look for is "schreiben".
       const participle = h.cls === 'o' && !/end$/.test(lemma) && (bases.get(lemma) ?? []).some((b) => b.cls === 'v');
       const thin = participle && !h.parts.some((p) => p.tr.length) && (h.ranked[0]?.sources ?? 0) < 4;
       const voiced = h.parts.find((p) => p.audio) ?? h.parts.find((p) => p.ipa);
+      const strong = new Set(h.parts.flatMap((p) => p.forms.filter((f) => !p.weak?.includes(f))));
       rows.push({
         lang: 'de',
         key,
@@ -189,8 +194,9 @@ export function germanRows(merged, bases, { zipf, titles, letterCase, readings =
         weight: score * (thin ? 0.01 : 1),
         sources: h.ranked[0]?.sources ?? 0,
         forms: [...forms],
-        ...(pages && more.length ? { more: more.filter(zipf) } : {}),
+        ...((pages || loose) && more.length ? { more: more.filter((f) => zipf(f) && !not.has(f)), loose } : {}),
         name: h.name,
+        weak: new Set(h.parts.flatMap((p) => p.weak ?? []).filter((f) => !strong.has(f)).map((f) => f.toLowerCase())),
       });
     }
   }
@@ -358,11 +364,12 @@ export function mergeAbbreviations(rows) {
 /** Adds the proposed forms that no translated entry has yet: "folgende" stays with folgend, not folgen. */
 export function addProposedForms(rows) {
   const known = new Set();
-  for (const r of rows) if (r.tr) for (const w of [r.key, ...r.forms]) known.add(w);
+  for (const r of rows) if (r.tr) for (const w of r.loose ? r.forms : [r.key, ...r.forms]) known.add(w);
   for (const r of rows) {
     const more = (r.more ?? []).filter((f) => !known.has(f));
     if (more.length) r.forms = [...new Set([...r.forms, ...more])];
     delete r.more;
+    delete r.loose;
   }
 }
 
@@ -400,6 +407,46 @@ export function dropRareReadings(rows, readings, lang) {
   }
   for (const [r, forms] of dropped) r.forms = r.forms.filter((f) => !forms.has(f));
   return dropped;
+}
+
+/**
+ * Takes German forms away that would hide a word of its own. Nobody looks up the genitive "des Dachs" or the old dative
+ * "dem Buche", but people do look up der Dachs and die Buche, and "Kriegen" is kriegen before it is "in den Kriegen".
+ * Not so if the noun is much more common than the other word, or if texts have the form mostly from the noun ("Fällen").
+ * "lebend" is a word of its own before it is a form of leben.
+ * @param {(form: string) => Array<[word: string, count: number]> | null} readings see dropRareReadings
+ */
+export function dropHidingForms(rows, readings = () => null) {
+  const users = new Map(); // form → rows
+  for (const r of rows) for (const w of new Set([r.key, ...r.forms])) users.has(w) ? users.get(w).push(r) : users.set(w, [r]);
+  const mostly = (form, key) => {
+    const all = readings(form) ?? [];
+    const total = all.reduce((n, [, times]) => n + times, 0);
+    return total >= 20 && (all.find(([word]) => word === `n:${key}`)?.[1] ?? 0) > total * 0.6;
+  };
+  const drop = new Map(); // row → forms
+  for (const r of rows) {
+    if (r.cls === 'o' && r.tr && r.key.endsWith('nd')) {
+      for (const verb of users.get(r.key)) if (verb.cls === 'v' && `${verb.key}d` === r.key) drop.set(verb, new Set([...(drop.get(verb) ?? []), r.key, ...r.forms]));
+    }
+    const hiding = [...(r.weak ?? [])].filter((form) => {
+      const list = users.get(form) ?? [];
+      const verb = list.some((x) => x.cls === 'v' && x.key === form);
+      // How much more common the noun may be. As in rankRows, an inflected form counts less, and a noun more with its capital letter.
+      const reach = (x) => {
+        if (x.first && x.key === form) return Infinity;
+        if (x.cls === 'v') return x.key === form ? 12.5 : form === `${r.key}e` ? 4 : 0; // "Schlafe" is "ich schlafe", "Klängen" isn't klingen
+        if (verb && x.key === form && x.article === 'das') return 0; // "das Rädern": its frequency is that of "auf Rädern"
+        return x.key === form ? 25 : 4;
+      };
+      if (GERMAN_FORMS[r.lemma]?.split(' ').includes(form)) return false;
+      const rivals = list.filter((x) => x !== r && x.tr && !x.weak?.has(form));
+      return rivals.some((x) => r.weight <= x.weight * reach(x)) && (rivals.some((x) => x.first) || !mostly(form, r.key));
+    });
+    if (hiding.length) drop.set(r, new Set([...(drop.get(r) ?? []), ...hiding]));
+  }
+  for (const [r, forms] of drop) r.forms = r.forms.filter((f) => !forms.has(f));
+  return drop;
 }
 
 /** Does a word of these texts ("n:angestellter", "o:bestimmen", "смочь") mean this row? */

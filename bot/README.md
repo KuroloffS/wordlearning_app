@@ -2,13 +2,13 @@
 
 A Telegram bot for learning **German ↔ Russian** words with spaced repetition.
 
-- Send it a German or Russian word, and it finds the translation, the article (der/die/das), the transcription and a native pronunciation.
+- Send it a German or Russian word in any form, and it finds the translation, the article (der/die/das), the transcription and a native pronunciation in its own dictionary.
 - It **sends you a message when words are due for review**.
 
 It runs entirely on Supabase:
 - an Edge Function receives Telegram messages through a webhook;
-- a scheduled database job calls it every minute to send reminders and look up pronunciations;
-- the data lives in Postgres.
+- a scheduled database job calls it every minute to send reminders;
+- the data and the dictionary live in Postgres.
 
 There is no server to rent or maintain.
 
@@ -17,7 +17,8 @@ There is no server to rent or maintain.
 | Part | State |
 |---|---|
 | Database (project **WordLearning Bot**, org Kuroloff, region Frankfurt) | ✅ all migrations applied |
-| Edge Function `telegram-bot` | ✅ deployed (version `2026-12-18.1`) and tested end to end against the real dictionaries |
+| Dictionary (table `dictionary`, about 200 MB) | ✅ 217,000 translated entries, German and Russian |
+| Edge Function `telegram-bot` | ✅ deployed (version `2026-12-23.1`) and tested end to end |
 | Every-minute background job (`wordlearning-bot-tick`) | ✅ running |
 | `BOT_TOKEN` | ✅ connected; webhook, command menu and description set in Russian and German |
 
@@ -29,26 +30,29 @@ There is no server to rent or maintain.
 - The language you learn is always the "word" side of a card.
 
 **Adding words**
-- **Send just a word**, in German or Russian:
+- **Send just a word**, in German or Russian, in any form:
 
   | You send | Card |
   |---|---|
   | `Haus` | **das Haus** [haʊ̯s] — дом 🔊 |
   | `кошка` | **die Katze** [ˈkat͡sə] — кошка 🔊 |
   | `велосипед` | **das Fahrrad** [ˈfaːɐ̯ˌʁaːt] — велосипед 🔊 |
-  | `schnell` | **schnell** [ʃnɛl] — быстрый, скорый 🔊 |
+  | `ging` | **gehen** [ˈɡeːən] — идти, ходить 🔊 |
   | `Schmetterlinge` | **der Schmetterling** [ˈʃmɛtɐlɪŋ] — бабочка, мотылёк 🔊 |
-  | `Bildband` | **der Bildband** [ˈbɪltˌbant] — фотоальбом 🔊 |
+  | `freut sich` | **sich freuen** — радоваться |
+  | `Pause machen` | **Pause machen** — делать перерыв |
 
   - The bot adds a missing article and fixes a wrong one: `katze` and `der Katze` both become *die Katze*.
-  - Plurals and other inflected forms are saved in their dictionary form, and the reply says so: `Schmetterlinge` → *der Schmetterling*, `Ratschlägen` → *der Ratschlag*, `wirtschaftlichen` → *wirtschaftlich*.
-  - A reflexive verb copied from a sentence is saved as `sich …`: `Halten sich` → *sich halten*.
-  - A word that no dictionary knows gets a machine translation and a warning to check the spelling, for example the typo `Vorgesmack`.
+  - Plurals and other inflected forms are saved in their dictionary form, and the reply says so.
+  - **🔀 Other meanings.** Many words have several meanings. The most common one goes on the card (`Bank` → банк; скамейка), and the button offers the others.
+- **Send a list**, one word per line or separated by commas: `Hund, Katze, Maus`.
+- **A misspelt word is not saved.** The bot suggests similar words as buttons: `Vorgesmack` → *der Vorgeschmack — предвкушение*. If the word is right after all, one button asks for a machine translation.
+- **Compounds, phrases and sentences** that the dictionary doesn't have are translated by machine. They are marked 🤖, so that you check them: `Einführungsseminar`, `Ich habe heute keine Zeit`.
 - **Or add your own translation**, one pair per line: `lernen - учить - Ich lerne Deutsch.`
   - You can send up to 500 lines at once, for example two columns copied from Excel.
   - A pair written the other way round, such as `кошка - die Katze`, is turned around automatically.
-  - Longer lists are looked up in the background within a minute. Bare German nouns get their article: `Hund` becomes *der Hund*.
-- Words you already have are skipped.
+  - Your translation stays as it is. The bot adds the article, the transcription and the recording, and tells you about a probable typing mistake.
+- Words you already have are skipped. A single one is shown with its progress.
 - Automatic translation can be switched off in ⚙️ → 🔤.
 
 **Learning**
@@ -82,30 +86,42 @@ Commands: `/review /add /list /find /stats /settings /remind /timezone /export /
 
 ## Where the words come from
 
+The bot has its **own dictionary** in the database: 122,000 German and 95,000 Russian entries with a translation, and 1.4 million forms (*Häuser*, *ging*, *кошкой*). It is built from these free sources:
+
 | Source | Used for |
 |---|---|
-| [German Wiktionary](https://de.wiktionary.org) | One request gives the article, IPA and the Russian translation of a German word, or the German meaning of a Russian word. For a plural or other inflected form it points to the dictionary form, which the bot then looks up. |
-| [Russian Wiktionary](https://ru.wiktionary.org) | The Russian meaning of a German word when the German Wiktionary has no Russian translation for it (common): `Bildband` → фотоальбом, `schwärmen` → роиться. |
+| [Wiktionary](https://www.wiktionary.org) (German, Russian, English) | Words, articles, forms, transcriptions, translations |
+| [OpenRussian](https://en.openrussian.org) | Russian words with German translations and forms |
+| [wordfreq](https://github.com/rspeer/wordfreq), [OpenCorpora](http://opencorpora.org), two [German treebanks](https://universaldependencies.org) | How common a word is, and which word a form belongs to |
 | [Wikimedia Commons](https://commons.wikimedia.org) | Native pronunciation recordings. Commons serves MP3 versions that Telegram plays as voice messages. |
-| [MyMemory](https://mymemory.translated.net) | Last-resort machine translation for words no dictionary has, such as phrases and rare compounds. |
+| [MyMemory](https://mymemory.translated.net) | Machine translation for what the dictionary doesn't have, such as sentences and rare compounds. These cards are marked 🤖. |
 
-- No API keys are needed. Requests send a descriptive User-Agent, as Wikimedia asks.
-- Wiktionary and Commons content is licensed CC BY-SA. The `/help` text credits both.
-- MyMemory's anonymous quota is counted per IP address. Supabase's servers share theirs, so the fallback can hit "429 too many requests". The bot then says it couldn't translate the word and asks for `слово - перевод`. To give the bot its own quota (about 50,000 characters a day), add your email as the `MYMEMORY_EMAIL` secret (see Settings below).
+- About 6,900 entries are checked by hand, among them the answers to the most common words.
+- **How complete it is.** Of the 10,000 most common German words and forms it finds 9,499 with a translation, of the 10,000 most common Russian ones 9,900. Most of the rest are names, English words and fragments.
+- **How correct it is.** In random samples of common words, 1–2 of 100 answers were wrong. No dictionary can know which meaning you need, so check the card, and use 🔀 or ✏️ if it isn't the right one.
+- **To correct a word for everybody** or to refresh the dictionary, see [`scripts/dictionary`](scripts/dictionary/README.md).
+
+No API keys are needed. MyMemory allows 5,000 characters a day per address. The database asks it, because the addresses of Edge Functions are shared and their quota is usually used up. For about 50,000 characters a day, add your email as the `MYMEMORY_EMAIL` secret (see Settings below).
+
+**Licence.** The dictionary data is derived from Wiktionary and OpenRussian and is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), see [`supabase/dictionary`](../supabase/dictionary/README.md). The `/help` text credits the sources.
 
 ## How it works
 
 ```
-Telegram ──webhook──▶ Edge Function telegram-bot ──▶ Postgres (users, cards, review_log)
-                        ▲          │
-pg_cron (every minute) ─┘          ├──▶ de.wiktionary.org (translation, article, IPA, dictionary form)
-  ?action=tick                     ├──▶ ru.wiktionary.org (Russian meaning when the German entry has none)
-                                   ├──▶ Wikimedia Commons (pronunciation recordings)
-                                   └──▶ MyMemory (last-resort translation)
+Telegram ──webhook──▶ Edge Function telegram-bot ──▶ Postgres (users, cards, review_log, dictionary)
+                        ▲          │                     │
+pg_cron (every minute) ─┘          │                     └──▶ MyMemory (machine translation, marked 🤖)
+  ?action=tick                     └──▶ Wikimedia Commons (pronunciation recordings)
 ```
 
+A word is looked up like this:
+1. The text is brought into the form that the dictionary uses: small letters, *ё* as *е*, without article, stress marks and other extras.
+2. `dictionary_find` returns all entries that it is the headword or a form of. The most probable one goes on the card. That depends on the article and the capital letter that were typed, and on how common the words are.
+3. If there is none, `dictionary_similar` and a search for typical typing mistakes find similar words to suggest.
+4. Only phrases, compounds of known words and entries without a translation go to MyMemory, at most 10 per message.
+
 Every minute the tick does three things:
-- It looks up articles and pronunciations for words added in bulk.
+- It adds articles and pronunciations to cards that don't have them yet: the sample words, and words saved while the dictionary couldn't be reached.
 - It keeps the webhook connected. Once an hour it checks the connection and repairs it if needed. After an update that changes the command menu or descriptions (a new `SETUP_VERSION`), it sends them to Telegram again.
 - It sends the daily reminders whose time has come (`claim_daily_reminders`). The query claims users atomically and at most once per day, so a user is never reminded twice.
 
@@ -138,7 +154,7 @@ The Edge Function logs are in the dashboard under **Edge Functions → telegram-
 | Secret | Default | Meaning |
 |---|---|---|
 | `BOT_TOKEN` | — | **Required.** Token from @BotFather |
-| `MYMEMORY_EMAIL` | — | Your email for MyMemory. Gives the last-resort translator its own quota of about 50,000 characters a day instead of the shared anonymous one |
+| `MYMEMORY_EMAIL` | — | Your email for MyMemory. Raises the quota for machine translation from 5,000 to about 50,000 characters a day |
 | `REMINDER_IDLE_MINUTES` | 20 | At the reminder time, wait until the user hasn't used the bot for N minutes |
 
 Each user's reminder time is a setting in the bot (`/remind`), stored in `users.remind_minute`.
@@ -190,14 +206,14 @@ select content from net._http_response order by id desc limit 1;
 delete from users where id < 0;
 ```
 
-Adding `"reminders": true` to the body also runs a reminder pass for test users. Their reminder time must have come, so set it first, for example `update users set remind_minute = 600 where id < 0`. Adding `"enrich": true` runs the background lookup.
+`errors` in the answer lists what went wrong inside the bot. Adding `"reminders": true` to the body also runs a reminder pass for test users. Their reminder time must have come, so set it first, for example `update users set remind_minute = 600 where id < 0`. Adding `"enrich": true` runs the background lookup.
 
 ### Running locally (development only)
 
 ```bash
 cd bot && cp .env.example .env
 ```
-Fill in `.env`. Set `DB=memory` to try the bot without a database. Then start it:
+Fill in `.env`. Set `DB=memory` to try the bot without a database: it then reads the dictionary from `supabase/dictionary` (about 800 MB of memory) and forgets all cards when it stops. Then start it:
 ```bash
 npm start
 ```
@@ -207,14 +223,15 @@ This uses long polling, which removes the Supabase webhook. **Don't run it with 
 ## Setting it up in a different Supabase project
 
 1. Run the files in `supabase/migrations/` in order. Use the SQL Editor or `supabase db push`.
-2. Deploy the function with `supabase functions deploy telegram-bot --no-verify-jwt`.
-3. Tell the scheduled job where the function is:
+2. Load the dictionary: run the parts of [`supabase/dictionary/load.sql`](../supabase/dictionary/load.sql) in the SQL Editor. It takes about 200 MB of the 500 MB that the free plan allows.
+3. Deploy the function with `supabase functions deploy telegram-bot --no-verify-jwt`.
+4. Tell the scheduled job where the function is:
    ```sql
    insert into app_state (key, value)
    values ('tick', jsonb_build_object('url', 'https://<project-ref>.supabase.co/functions/v1/telegram-bot?action=tick'))
    on conflict (key) do update set value = excluded.value;
    ```
-4. Add the `BOT_TOKEN` secret.
+5. Add the `BOT_TOKEN` secret.
 
 ### Database notes
 
@@ -225,6 +242,11 @@ The columns used by the German ↔ Russian version are:
 - `users.remind_minute`: the daily reminder time, in minutes after local midnight (540 = 09:00);
 - `cards.audio_file_id`: Telegram's id of the uploaded recording.
 
+The columns of `dictionary`:
+- `lang` (`de` or `ru`), `lemma`, `article`, `cls` (`n` noun, `v` verb, `o` other, empty for Russian), `ipa`, `audio`;
+- `tr`: the translations, `,` between synonyms and `;` between meanings; `main`: how many of the meanings go on the card;
+- `key` and `forms`: how the word and its forms are found; `weight`: which entry comes first if several fit.
+
 Left over from earlier versions, and no longer used by anything, so they can be dropped:
 - the columns `users.lang`, `users.translate_to`, `users.quiet_start` and `users.quiet_end`;
 - the functions `touch_user`, `claim_reminders` and `reminder_gap_passed`.
@@ -233,20 +255,24 @@ Left over from earlier versions, and no longer used by anything, so they can be 
 
 ```
 bot/src/bot.js            commands, buttons, review flow, settings
-bot/src/dictionary.js     German and Russian Wiktionary + Wikimedia Commons (article, IPA, translation, dictionary form, recordings)
-bot/src/translate.js      German/Russian helpers and the MyMemory fallback
+bot/src/library.js        turns a message into cards: dictionary entries, suggestions, machine translation
+bot/src/words.js          rules for words: search keys, ranking, typing mistakes, compounds, lines of a message
+bot/src/translate.js      German/Russian helpers and MyMemory
+bot/src/audio.js          downloads pronunciation recordings
 bot/src/i18n.js           all texts in Russian and German
 bot/src/samples.js        German ↔ Russian starter words
-bot/src/reminders.js      daily reminders and background lookups
+bot/src/reminders.js      daily reminders and the completion of cards in the background
 bot/src/setup.js          webhook, command menu and bot description setup
 bot/src/time.js           time zones, reminder times, learning days, streak
 bot/src/db/supabase.js    Supabase data access
 bot/src/db/memory.js      the same interface in memory (tests, DB=memory)
 bot/src/index.js          local long-polling runner
 bot/scripts/build-edge.mjs   copies the code above into the Edge Function
+bot/scripts/dictionary/   builds the dictionary from its sources, with the hand-checked lists
 js/srs.js                 spaced-repetition scheduler (shared with the web app)
 supabase/functions/telegram-bot/index.ts   Edge Function: webhook, tick, simulate
 supabase/migrations/      database schema, functions and the scheduled job
+supabase/dictionary/      the dictionary as text files, and the script that loads them
 ```
 
 ## Tests
@@ -255,11 +281,12 @@ supabase/migrations/      database schema, functions and the scheduled job
 cd bot && npm test
 ```
 
-There are 49 tests. They drive the whole bot with simulated Telegram updates, covering:
+There are 89 tests. They drive the whole bot with simulated Telegram updates and about 200 real dictionary entries, covering:
 - both interface languages, both learning directions, automatic cards and the article rules;
-- dictionary forms of inflected words, Russian Wiktionary meanings, reflexive verbs and unknown words;
-- dictionary parsing against excerpts of real German and Russian Wiktionary pages;
+- inflected forms, spellings, abbreviations, reflexive verbs, phrases, lists on one line and other meanings;
+- misspelt words and their suggestions, compounds, machine translation and what happens when the database can't be reached;
+- the program that builds the dictionary, and that every hand-checked line can be read;
 - pronunciation upload and reuse;
 - every review mode, including article leniency when typing, and editing;
 - settings and the daily reminder (same time every day even when a pass runs late, once a day, waiting while you study, new words only if you haven't studied, `/remind`, blocked users);
-- background lookups, webhook and profile setup, and a check that the Edge Function copy is up to date.
+- webhook and profile setup, and a check that the Edge Function copy is up to date.

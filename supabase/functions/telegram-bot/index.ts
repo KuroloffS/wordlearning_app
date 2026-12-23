@@ -20,7 +20,7 @@ import { createTranslator } from './lib/translate.js';
 import { createLibrary } from './lib/library.js';
 import { createAudioFetcher } from './lib/audio.js';
 
-const VERSION = '2026-12-22.1';
+const VERSION = '2026-12-23.1';
 const FUNCTION_NAME = 'telegram-bot';
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
 const WEBHOOK_URL = Deno.env.get('WEBHOOK_URL') ?? `${SUPABASE_URL}/functions/v1/${FUNCTION_NAME}`;

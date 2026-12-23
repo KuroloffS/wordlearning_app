@@ -89,6 +89,14 @@ test('which entry is meant: article, capital letter, frequency', () => {
   assert.deepEqual(likely.map((r) => r.lemma), ['Haus']);
 });
 
+test('nouns made from adjectives: "Verwandter" is der Verwandte', () => {
+  const entry = (article, lemma, weight) => ({ lang: 'de', key: lemma.toLowerCase(), lemma, article, cls: article ? 'n' : 'o', weight, forms: ['verwandter', 'verwandte', 'verwandt'] });
+  const rows = [entry('die', 'Verwandte', 3), entry('', 'verwandt', 4), entry('der', 'Verwandte', 1)];
+  assert.equal(headword(rankRows(rows, 'Verwandter')[0]), 'der Verwandte');
+  assert.equal(headword(rankRows(rows, 'verwandter')[0]), 'verwandt'); // "ein verwandter Begriff"
+  assert.equal(headword(rankRows(rows, 'die Verwandte')[0]), 'die Verwandte');
+});
+
 test('what goes on the card', () => {
   const bank = { lemma: 'Bank', article: 'die', tr: 'банк; скамейка, скамья, лавка; прилавок', main: 2 };
   assert.deepEqual(splitMeanings(bank.tr), [['банк'], ['скамейка', 'скамья', 'лавка'], ['прилавок']]);

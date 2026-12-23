@@ -1,4 +1,4 @@
-// Forms of small words that the word lists leave out: pronouns, numerals, contractions, colloquial spellings.
+// What the word lists leave out or get wrong: forms of pronouns, numerals and contractions, colloquial spellings, genders.
 export const RUSSIAN_FORMS = {
   я: 'меня мне мной мною',
   ты: 'тебя тебе тобой тобою',
@@ -114,10 +114,16 @@ export const GERMAN_FORMS = {
   'wie viele': 'wieviele',
   'so viel': 'soviele',
   'ach so': 'achso',
+  beste: 'besten bester bestes bestem',
+  nächste: 'nächsten nächster nächstes nächstem',
   innere: 'inneren innerer inneres innerem',
-  äußere: 'äußeren äußerer äußeres äußerem äußersten',
+  äußere: 'äußeren äußerer äußeres äußerem',
+  äußerste: 'äußersten äußerster äußerstes äußerstem',
   obere: 'oberen oberer oberes oberem oberste obersten oberster',
   untere: 'unteren unterer unteres unterem unterste untersten unterster',
+  // Cases that are more common than the look-alikes der Tor (fool) and die Muslima.
+  Tor: 'toren',
+  Muslim: 'muslimen',
   // Words that only occur in one expression.
   'auf Anhieb': 'anhieb',
   'im Nachhinein': 'nachhinein',
@@ -138,7 +144,33 @@ export const GERMAN_FORMS = {
   abhandenkommen: 'abhanden',
 };
 
-/** Forms the word lists give to the wrong word: "лета" is a form of лето, only "лет" also belongs to год. */
+/**
+ * Forms the word lists give to the wrong word: "лета" is a form of лето, only "лет" also belongs to год. "beste" and
+ * "nächste" are words of their own here.
+ */
 export const NOT_FORMS = {
+  gut: 'beste besten bester bestes bestem',
+  nah: 'nächste nächsten nächster nächstes nächstem',
+  nahe: 'nächste nächsten nächster nächstes nächstem',
   год: 'лета летам летами летах',
 };
+
+/** Nouns whose gender is wrong on their page in the German Wiktionary, or in the only source that names one. */
+export const ARTICLES = new Map(
+  Object.entries({
+    der: `Anschub Butylalkohol Eckball Elefantenknochen Erfindungsgeist Fertigsekt Gegendruck Geburtstourismus Giftmischer Höhenstadtteil
+      Kamelmarkt Kommerz Krisengewinner Lokomotivbau Mangrovensumpf Mauerwerksverband Meeraal Melaninreichtum Nachfluchtgrund
+      Nachmittagshimmel NATO-Draht Nistquirl Originalsatz PIN-Code Preßkuchen Raider Scheingewinn Schlauchreifen Semesterschluss
+      Sonnentempel Taltempel Telegrafist Traumdeuter Verteidigungsetat Vorführherr Wolkenschatten Zellrezeptor Zisternenwagen`,
+    die: `Angetrunkenheit Atembewegung Betonmauer Brätspätzle Fleischbeilage Käsespätzle Kässpätzle Kaffeestadt Königsdiktatur Krautspätzle
+      Kriegskosten Leberspätzle Opernfigur Parlamentssprache Polizei-Box Preußenzeit Rattenlinie REM-Phase Schwarzmagierin Schwulenrechte
+      Spassbremse Spinatspätzle Staatskosten Tierrechte Ziegenrasse`,
+    das: `Abgabensoll Abgabesoll Adventfest Ananaskompott Aufnahmedatum Babbitmetall Bildschirmlicht Brackenweibchen Bronzekreuz
+      Christenheer Deichsystem Eisenbahnkursbuch Espartogras Fachingenieurbüro Fleischstückchen Forschungsmagazin Grundschulsystem
+      Hochschulsystem Kanalsystem Kapellendach Klickgeräusch Knochensystem Kriegshandwerk Landschaftsgemälde Lumpenbündel Luxusschiff
+      Metallscharnier Mörtelmauerwerk Normalmaß Prismenfernglas Prophetengrab Repräsentativsystem Revolverholster
+      Rittertum Rücktrittsgesuch Sauggeräusch Scheinfossil Schlachtgeräusch Schweineorgan Speiseopfer Steindach Steueramt Sumpfhuhn
+      Tätigkeitsfeld Teufelshorn Traktordach Unternehmensverzeichnis Verwandtschaftsverhältnis Vielflach Wachstumsgesetz Weinlied
+      Wolkengebirge Zervixkarzinom`,
+  }).flatMap(([article, words]) => words.split(/\s+/).map((w) => [w, article])),
+);

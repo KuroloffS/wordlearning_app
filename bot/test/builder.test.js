@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assignIds, commonsPath } from '../scripts/dictionary/export.mjs';
 import { germanForms, russianNoun } from '../scripts/dictionary/inflect.mjs';
-import { articleByRule, smallLetter, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
-import { applyArticles, applyReviewed, parseMeanings, parseReviewed, readArticles, readReviewed } from '../scripts/dictionary/review.mjs';
-import { addProposedForms, decent, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
+import { articleByRule, compoundArticle, isAdjectivalNoun, merge, smallLetter, tidyGerman, tidyRussian, withAdjectives } from '../scripts/dictionary/merge.mjs';
+import { applyArticles, applyReviewed, carryArticles, parseMeanings, parseReviewed, readArticles, readReviewed } from '../scripts/dictionary/review.mjs';
+import { addProposedForms, decent, dropHidingForms, dropRareReadings, keyOf, mergeAbbreviations, proposeGermanForms } from '../scripts/dictionary/rows.mjs';
+import { parseGermanPage } from '../scripts/dictionary/wiktionary.mjs';
 import { audioUrl, headword, rankRows, splitMeanings } from '../src/words.js';
 
 const row = (article, lemma, tr, more = {}) => ({ lang: 'de', key: lemma.toLowerCase(), lemma, article, cls: article ? 'n' : 'o', ipa: '', audio: '', tr, main: 1, weight: 1, forms: [], ...more });
@@ -82,6 +83,91 @@ test('hand-checked lines: a word of its own before a form of another word', () =
   assert.deepEqual(seen(out), ['mindern = уменьшать', 'minder = менее, меньше', 'das X = икс']);
 });
 
+test('hand-checked lines: a noun and a form of a verb', () => {
+  const rows = [row('', 'stehen', 'стоять', { cls: 'v', weight: 6, forms: ['stand', 'steht'] }), row('der', 'Stand', 'стенд', { weight: 0.2 })];
+  const first = (word) => headword(rankRows(applyReviewed(rows, 'der Stand = состояние, положение; стенд !', 'de', () => 4), word)[0]);
+  assert.equal(first('Stand'), 'der Stand');
+  assert.equal(first('stand'), 'stehen'); // "ich stand"
+});
+
+test('hand-checked lines: other spellings of the same word', () => {
+  const russian = (lemma, tr, weight) => ({ ...row('', lemma, tr, { weight }), lang: 'ru', cls: '' });
+  const rows = [russian('тв', 'der Fernseher', 1), russian('горький', 'bitter', 1)];
+  const out = applyReviewed(rows, 'ТВ = das Fernsehen\nГорький = Gorki ?', 'ru', () => 4);
+  assert.deepEqual(seen(out), ['ТВ = das Fernsehen', 'горький = bitter', 'Горький = Gorki']); // the writer does not replace the adjective
+  assert.equal(rankRows(out.slice(1), 'горький')[0].tr, 'bitter');
+});
+
+test('forms that hide a word of their own', () => {
+  const noun = (article, lemma, weight, forms, weak = []) => row(article, lemma, '…', { weight, forms: [...forms, ...weak], weak: new Set(weak) });
+  const verb = (lemma, weight, forms = []) => row('', lemma, '…', { cls: 'v', weight, forms });
+  const rows = [
+    noun('das', 'Dach', 4, ['dächer'], ['dachs', 'daches', 'dächern']),
+    noun('der', 'Dachs', 0.5, ['dachse']),
+    noun('der', 'Krieg', 6, ['kriege'], ['kriegs', 'kriegen']),
+    verb('kriegen', 3, ['kriegt']),
+    noun('das', 'Rad', 5, ['räder'], ['rads', 'rädern']),
+    verb('rädern', 0.01),
+    noun('das', 'Rädern', 2, []),
+    noun('der', 'Fall', 7, ['fälle'], ['falls', 'fällen']),
+    verb('fällen', 2),
+    noun('der', 'Mai', 5, [], ['mais']),
+    { ...noun('der', 'Mais', 0.01, []), first: true },
+    verb('leben', 6, ['lebt', 'lebend', 'lebende']),
+    row('', 'lebend', 'живой', { weight: 0.5, forms: ['lebende'] }),
+  ];
+  const texts = { fällen: [['n:fall', 900], ['v:fällen', 40]] };
+  dropHidingForms(rows, (form) => texts[form] ?? null);
+  const forms = Object.fromEntries(rows.map((r) => [r.lemma, r.forms]));
+  assert.deepEqual(forms.Dach, ['dächer', 'daches', 'dächern']); // "Dachs" is the badger
+  assert.deepEqual(forms.Krieg, ['kriege', 'kriegs']);
+  assert.deepEqual(forms.Rad, ['räder', 'rads', 'rädern']); // "auf Rädern", and nobody looks up the medieval punishment
+  assert.deepEqual(forms.Fall, ['fälle', 'falls', 'fällen']); // "in vielen Fällen" in texts
+  assert.deepEqual(forms.Mai, []); // checked by hand
+  assert.deepEqual(forms.leben, ['lebt']);
+});
+
+test('a page of the German Wiktionary', () => {
+  const page = `== Dach ({{Sprache|Deutsch}}) ==
+=== {{Wortart|Substantiv|Deutsch}}, {{n}} ===
+
+{{Deutsch Substantiv Übersicht
+|Genus=n
+|Nominativ Singular=Dach
+|Nominativ Plural=Dächer
+|Genitiv Singular=Dachs
+|Genitiv Singular*=Daches
+|Genitiv Plural=Dächer
+|Dativ Singular=Dach
+|Dativ Plural=Dächern
+|Akkusativ Singular=Dach
+|Akkusativ Plural=Dächer
+}}
+
+{{Aussprache}}
+:{{IPA}} {{Lautschrift|dax}}
+:{{Hörbeispiele}} {{Audio|De-Dach.ogg}}
+
+{{Bedeutungen}}
+:[1] oberer Abschluss eines Gebäudes
+:[2] {{K|ugs.|veraltet}} der Kopf
+
+==== {{Übersetzungen}} ====
+{{Ü-Tabelle|Ü-Liste=
+*{{en}}: [1] {{Ü|en|roof}}
+*{{ru}}: [1] {{Ü|ru|крыша}}
+}}
+`;
+  const { entries } = parseGermanPage('Dach', page);
+  assert.equal(entries.length, 1);
+  const [{ lemma, pos, article, ipa, audio, senses, tr, forms, weak }] = entries;
+  assert.deepEqual([lemma, pos, article, ipa, audio], ['Dach', 'Substantiv', 'das', 'dax', 'De-Dach.ogg']);
+  assert.deepEqual(senses, [{ n: '1', rare: false }, { n: '2', rare: true }]);
+  assert.deepEqual(tr, [{ n: '1', words: ['крыша'] }]);
+  assert.deepEqual(forms, ['Dächer', 'Dachs', 'Daches', 'Dächern']);
+  assert.deepEqual(weak, ['Dachs', 'Daches', 'Dächern']); // only genitive and dative
+});
+
 test('forms go to the word they belong to in real texts', () => {
   const rows = [
     row('die', 'Angabe', 'указание', { forms: ['angaben'] }),
@@ -133,6 +219,55 @@ test('only the standard articles stay, for compounds, too', () => {
   assert.deepEqual(real.map((r) => r.article), ['das', 'das/der', 'der']);
 });
 
+test('the last part of a compound decides its article, if there is only one way to divide it', () => {
+  const nouns = { Streit: 'der', Wert: 'der', Tausch: 'der', Tau: 'der', Schwert: 'das', Dienst: 'der', Gebäude: 'das', Bischof: 'der', Amt: 'das', Samt: 'der', Kopf: 'der', Schuppen: 'der', Ende: 'das' };
+  const german = new Map(Object.entries(nouns).map(([w, article]) => [w, [{ pos: 'Substantiv', article }]]));
+  german.set('warten', [{ pos: 'Verb', article: '' }]);
+  const bases = new Map([['Schuppen', [{ lemma: 'Schuppe', cls: 'n' }]]]);
+  const rule = (w) => compoundArticle(w, german, bases);
+  assert.deepEqual(['Streitwert', 'Dienstgebäude', 'Eindeckung'].map(rule), ['der', 'das', 'die']);
+  // Tau + Schwert, Bischof + Samt, die Schuppen (dandruff), der Wartende
+  assert.deepEqual(['Tauschwert', 'Bischofsamt', 'Kopfschuppen', 'Wartende', 'Lehrerschaft'].map(rule), ['', '', '', '', '']);
+});
+
+test('nouns made from adjectives', () => {
+  const page = (pos, article = '') => [{ pos, article, senses: [], tr: [], forms: [] }];
+  const german = new Map([
+    ...['professionell', 'zuckerkrank', 'gleichaltrig'].map((w) => [w, page('Adjektiv')]),
+    ...['versenden', 'kranken'].map((w) => [w, page('Verb')]),
+    ['Kirche', page('Substantiv', 'die')],
+    ['Kalender', page('Substantiv', 'der')],
+  ]);
+  const is = (w) => isAdjectivalNoun(w, { german, bases: new Map() });
+  assert.deepEqual(['Professioneller', 'Zuckerkranker', 'Reisender'].map(is), [true, true, true]);
+  assert.deepEqual(['Versender', 'Kirchenkalender', 'Lehrer'].map(is), [false, false, false]);
+
+  const entry = (t, word, gender) => ({ t, s: [{ words: [{ word, gender }] }] });
+  const { de, ru } = merge({
+    german,
+    bases: new Map(),
+    germanAtRussian: new Map(),
+    russianAtRussian: [entry('ровесник', 'Gleichaltriger', 'm'), entry('ровесница', 'Gleichaltrige', 'f')],
+    russianAtGerman: [],
+    english: [],
+    openRussian: [],
+    russianKinds: new Map(),
+    russianHeadwords: ['ровесник', 'ровесница'],
+    russianTitles: new Set(),
+    zipf: { de: () => 3, ru: () => 3 },
+  });
+  assert.deepEqual([...ru.values()].map((r) => `${r.word} = ${r.ranked[0].word}`), ['ровесник = der Gleichaltrige', 'ровесница = die Gleichaltrige']);
+  assert.equal(de.has('Gleichaltriger'), false);
+});
+
+test('Russian entries get the article of the German entry', () => {
+  const german = [row('der', 'Kilometer', 'километр'), row('der', 'See', 'озеро'), row('die', 'See', 'море'), row('das', 'Wunder', 'чудо'), row('der/das', 'Gummi', 'резина')];
+  const rows = ['das Kilometer', 'das See', 'die Wunder', 'das Gummi, das Kondom; der Gummi', 'zeigen; zeigen, was man kann'].map((tr) => ({ lang: 'ru', tr, main: 1 }));
+  rows.push({ lang: 'ru', tr: 'das Kilometer', main: 1, checked: true });
+  carryArticles(rows, german);
+  assert.deepEqual(rows.map((r) => r.tr), ['der Kilometer', 'das See', 'die Wunder', 'das Kondom; der Gummi', 'zeigen; zeigen, was man kann', 'das Kilometer']);
+});
+
 test('abbreviations: one entry, found in every spelling', () => {
   const rows = mergeAbbreviations([row('', 'z. B.', '', { weight: 1 }), row('', 'z.B.', 'напр.', { weight: 5 }), row('', 'Haus', 'дом')]);
   addProposedForms(rows);
@@ -153,6 +288,7 @@ test('swear words do not translate ordinary words', () => {
 test('entry numbers and recordings', () => {
   assert.equal(commonsPath('de-Haus.ogg'), '7e/De-Haus.ogg');
   assert.equal(audioUrl(commonsPath('De-Haus.ogg')), 'https://upload.wikimedia.org/wikipedia/commons/transcoded/7/7e/De-Haus.ogg/De-Haus.ogg.mp3');
+  assert.equal(commonsPath('De-Haus\u200e.ogg'), '7e/De-Haus.ogg'); // an invisible character on the page
   assert.equal(commonsPath(''), '');
   // Buttons in old messages hold these numbers: they must not change.
   const rows = [row('das', 'Haus', 'дом'), { ...row('', 'дом', 'das Haus'), lang: 'ru', cls: '' }, row('das', 'Haus', 'дом')];
@@ -202,6 +338,7 @@ test('translations from the sources are tidied', () => {
   assert.equal(tidyGerman('(tiefer) Einschnitt'), 'Einschnitt');
   assert.equal(tidyGerman('Schluß'), 'Schluss');
   assert.equal(tidyGerman('Fl a sche'), '');
+  assert.deepEqual(['n', 'm', 'u'].map(tidyGerman), ['', '', 'u']); // left over from "Bonbon m, n"
   assert.equal(keyOf('Как дела?', 'ru'), 'как дела');
   assert.equal(keyOf('ещё', 'ru'), 'еще');
   assert.equal(keyOf("So geht’s!", 'de'), "so geht's");

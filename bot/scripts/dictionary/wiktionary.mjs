@@ -97,11 +97,12 @@ function germanSenses(section) {
 
 /**
  * All German entries of a de.wiktionary page:
- * { entries: [{ lemma, pos, article, name, adj, ipa, audio, senses, tr: [{ n, words }], forms }],
+ * { entries: [{ lemma, pos, article, name, adj, ipa, audio, senses, tr: [{ n, words }], forms, weak }],
  *   bases: [{ lemma, cls }] }  — dictionary forms this page is an inflected form of; cls 'n' noun, 'v' verb,
  *   'c' comparative or superlative, 'o' other, '' another spelling of the same word.
  * article: the usual one first ("das/die" for Foto); name: person, place …; adj: declined like an adjective, the
- * title is then the form without article ("Jugendlicher" for der Jugendliche).
+ * title is then the form without article ("Jugendlicher" for der Jugendliche); weak: forms of a noun that are only
+ * genitive or dative ("Dachs", "Dächern").
  */
 export function parseGermanPage(title, wikitext) {
   const text = wikitext.replace(/^[ \t]+(?==)/gm, ''); // some headings are indented
@@ -137,13 +138,17 @@ export function parseGermanPage(title, wikitext) {
       if (m) fields.push([m[1], m[2]]);
     }
     const forms = new Set();
+    const strong = new Set();
     for (const [name, value] of fields) {
       if (!FORM_FIELD.test(name)) continue;
       for (const v of plain(value).split(/[,/]|\s{2,}/)) {
         const w = v.trim().replace(/!$/, '').replace(/^(?:der|die|das|des|dem|den|am)\s+/, '');
-        if (w && w !== title && isGerman(w) && w.length <= 60) forms.add(w);
+        if (!w || w === title || !isGerman(w) || w.length > 60) continue;
+        forms.add(w);
+        if (!/^(?:Genitiv|Dativ)/.test(name)) strong.add(w);
       }
     }
+    const weak = kinds.includes('Substantiv') ? [...forms].filter((f) => !strong.has(f)) : [];
     let genders = [...new Set([...header.matchAll(/\{\{([mfn])\}\}/g)].map((m) => m[1]))];
     for (const m of header.matchAll(/\{\{([mfn])([mfn])([mfn])?\.?\}\}/g)) genders.push(...[m[1], m[2], m[3]].filter(Boolean));
     if (!genders.length) genders = fields.filter(([k]) => /^Genus/.test(k)).map(([, v]) => v[0]).filter((g) => GENDER_ARTICLE[g]);
@@ -187,6 +192,7 @@ export function parseGermanPage(title, wikitext) {
       senses: germanSenses(section),
       tr,
       forms: [...forms],
+      ...(weak.length ? { weak } : {}),
     });
   }
   return { entries, bases };

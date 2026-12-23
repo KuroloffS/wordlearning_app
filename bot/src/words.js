@@ -32,10 +32,13 @@ export function dictionaryKeys(word, lang = langOf(word)) {
 
 const isUpper = (s) => /^\p{Lu}/u.test(s);
 
+/** "Bekannter" is what "der Bekannte" is called without "der": as good a dictionary form as "Bekannte". */
+const withoutThe = (row, typed) => row.cls === 'n' && row.article.startsWith('der') && typed === `${row.lemma}r`;
+
 /** How likely the typed text means this entry. `infinitive`: a verb with the same dictionary form is among the rows. */
 function fit(row, typed, article, keys, infinitive) {
   let score = Math.max(row.weight, 0.001); // entries without a translation come last
-  if (!keys.includes(row.key)) score *= 0.15; // an inflected form
+  if (!keys.includes(row.key) && !withoutThe(row, typed)) score *= 0.15; // an inflected form
   if (row.key !== keys[0] && !(row.matched ?? row.forms ?? []).includes(keys[0])) score *= 0.5; // another spelling
   if (row.lang === 'de') {
     if (article) score *= row.cls !== 'n' ? 0.1 : row.article.split('/').includes(article) ? 10 : 1;
